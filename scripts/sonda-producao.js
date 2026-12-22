@@ -421,7 +421,7 @@ try {
     for (const [d, lados] of Object.entries(c.ia?.cenarios || {})) for (const [l, ts] of Object.entries(lados)) for (const t of ts) linha(d, l, "|", t.t, "|", t.nome);
     // o que cada motor de IA respondeu ao pedido dos títulos (com o erro, se falhou)
     const ia = await j("/api/ia/estado");
-    for (const u of (ia.ultimos || []).filter((x) => x.uso === "títulos")) linha("   IA dos títulos:", u.motor, u.modelo || "", u.erro || `ok ${u.ms} ms · ${u.tokens || "?"} tokens`);
+    for (const u of (ia.ultimos || []).filter((x) => x.uso === "títulos")) linha("   IA dos títulos:", u.motor, u.modelo || "", u.erro || `ok ${u.ms} ms · ${u.tokens || "?"} tokens`, u.saltados ? `· saltados: ${u.saltados.join(" ; ")}` : "");
     linha("   sem quota:", JSON.stringify(ia.modelosSemQuota), "· em pausa:", JSON.stringify(ia.pausados));
   }
 } catch (e) { linha("agenda: erro", e.message); }

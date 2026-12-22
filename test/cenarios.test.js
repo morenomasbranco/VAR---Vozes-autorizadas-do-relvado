@@ -141,6 +141,9 @@ test("títulos da IA: fora os que inventam o que se passou no jogo, e um só por
   const c = lerCenarios({ casa_vence: { vencedor: ["Braga conquista o Natal na Pedreira", "Guerreiros do Minho vencem num Natal de esperança", "Pedreira fechada: Braga vence Académico"], vencido: ["Académico passa o Natal em branco"] } }, { temas: ["Natal", "greve"] });
   assert.deepEqual(c.casa.casa.map((x) => x.t), ["Braga conquista o Natal na Pedreira", "Pedreira fechada: Braga vence Académico"]);
   assert.equal(c.casa.fora.length, 1); // noutra lista, o tema pode voltar
+  // tem de dizer de quem fala: o nome, uma alcunha (mesmo só uma palavra dela) ou a cidade
+  const n = lerCenarios({ empate: ["A equipa de fora bateu o frio, mas não a vitória", "Guerreiros sem prenda na Pedreira", "Viseu festeja um ponto no Minho", "Sporting de fora da conversa"] }, { nomes: ["Braga", "Sporting de Braga", "Guerreiros do Minho", "Académico", "Viseu"] });
+  assert.deepEqual(n.empate.geral.map((x) => x.t), ["Guerreiros sem prenda na Pedreira", "Viseu festeja um ponto no Minho"]);
 });
 
 const agora = Date.now();

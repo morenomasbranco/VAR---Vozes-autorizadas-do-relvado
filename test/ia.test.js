@@ -147,6 +147,7 @@ test("IA: um modelo do Groq pode levar um raciocínio só para ele", async () =>
     const r = await pedirIA({ sistema: "s", pedido: "p", uso: "teste", esforco: "medium", modelosGroq: ["openai/gpt-oss-120b", { modelo: "openai/gpt-oss-20b", esforco: "low" }] });
     assert.deepEqual([r.json, r.modelo], [{ t: "ok" }, "openai/gpt-oss-20b"]);
     assert.deepEqual(pedidos, [["openai/gpt-oss-120b", "medium"], ["openai/gpt-oss-20b", "low"]]);
+    assert.match(estadoIA().ultimos.find((x) => x.uso === "teste").saltados[0], /120b.*0 caracteres, fim: length/); // o estado diz porque o primeiro não serviu
   } finally {
     globalThis.fetch = original;
     for (const [k, v] of [["GROQ_API_KEY", antes.g], ["GEMINI_API_KEY", antes.ge], ["ANTHROPIC_API_KEY", antes.c], ["IA_MOTORES", antes.m]]) { if (v == null) delete process.env[k]; else process.env[k] = v; }
