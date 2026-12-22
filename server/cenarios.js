@@ -40,9 +40,9 @@ const peso = (it, agora) => (it.imp || 0) * 18 - (agora - it.ts) / 3600e3; // um
 const curta = (it) => ({ t: texto(it), url: it.url || null, ts: it.ts });
 
 /* ───── IA ───── */
-// os modelos do Groq para os títulos: os que escrevem melhor português primeiro (os pequenos dão frases sem sentido). São
-// poucos pedidos, por isso podem gastar da quota do «Neste dia»; sem nenhum destes, passa-se ao motor seguinte
-const MODELOS_TITULOS = () => [process.env.IA_GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile"].filter(Boolean);
+// os modelos do Groq para os títulos: os que escrevem melhor português primeiro. A quota do gpt-oss-120b é quase toda do
+// «Neste dia» e a do qwen da tradução, por isso o gpt-oss-20b (mais fraco, mas com a quota livre) fica para o fim
+const MODELOS_TITULOS = () => [process.env.IA_GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"].filter(Boolean);
 const SISTEMA = `És o editor de desporto do zerozero e tens fama de fazer os títulos mais criativos da imprensa portuguesa. Preparas títulos de crónicas para um jogo que AINDA NÃO SE JOGOU, para cada desfecho possível, prontos a usar mal o jogo acabe.
 
 Criatividade: trocadilhos, expressões populares, provérbios virados do avesso, referências à época do ano (Natal, Reis, Carnaval, Páscoa, Santos Populares…), às notícias que correm sobre as equipas ou sobre o desporto e à atualidade do país e do mundo (por exemplo, com uma tempestade nas notícias: «Tempestade afeta o Benfica: três pontos perdidos na Amoreira»; o assunto tem de estar no pedido). Nunca brinques com mortes, feridos, guerras, crimes, doenças ou tragédias. Varia a construção e a ideia: não repitas a mesma graça nem a mesma palavra-chave em mais de dois títulos.

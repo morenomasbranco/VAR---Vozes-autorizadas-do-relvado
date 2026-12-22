@@ -69,6 +69,8 @@ function FaixasDaBase({ API, agora, orgs = [], escolha, setEscolha }) {
   const vivos = (jogos || []).filter(AO_VIVO);
   const pos = (k) => { const i = orgs.findIndex((o) => o.key === k); return i < 0 ? 999 : i; };
   const nomeDe = (k) => orgs.find((o) => o.key === k)?.nome || NOMES_GRUPO[k] || (jogos || []).find((j) => j.org === k)?.orgNome || k;
+  // as associações por ordem alfabética (a escolhida aparece sempre, mesmo antes de a lista chegar)
+  const aEscolher = [...orgs, ...(org === TODAS || orgs.some((o) => o.key === org) ? [] : [{ key: org, nome: nomeDe(org) }])].sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
   const nVivos = (f) => vivos.filter(f).length;
   const rotulo = (nome, n) => (n ? `${nome} · ${n} em direto` : nome);
   // as competições: as que o site conhece e as que têm jogos hoje, com as que estão em direto primeiro
@@ -91,7 +93,7 @@ function FaixasDaBase({ API, agora, orgs = [], escolha, setEscolha }) {
         <label>Associação
           <select value={org} onChange={(e) => setEscolha({ org: e.target.value, comp: TODAS })}>
             <option value={TODAS}>{rotulo("Todas as associações", vivos.length)}</option>
-            {orgs.map((o) => <option key={o.key} value={o.key}>{rotulo(o.nome, nVivos((j) => j.org === o.key))}</option>)}
+            {aEscolher.map((o) => <option key={o.key} value={o.key}>{rotulo(o.nome, nVivos((j) => j.org === o.key))}</option>)}
           </select>
         </label>
         <label>Competição

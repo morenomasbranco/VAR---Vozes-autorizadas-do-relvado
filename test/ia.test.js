@@ -4,7 +4,7 @@ import { arrumar, ptbr, numeros } from "../web/src/glossario/escrita.js";
 import { REGRAS, regrasEmTexto } from "../web/src/glossario/regras-zerozero.js";
 import { interno, limitador } from "../server/protecao.js";
 import { lerCuriosidades } from "../server/curiosidades.js";
-import { lerJson, pedirIA, esperaDoGroq, _iaTeste } from "../server/ia.js";
+import { lerJson, pedirIA, esperaDoGroq, estadoIA, _iaTeste } from "../server/ia.js";
 
 test("escrita: aspas «», ponto final dentro ou fora das aspas e maiúscula depois dos dois pontos", () => {
   assert.equal(arrumar('O treinador disse: "estamos preparados".'), "O treinador disse: «Estamos preparados.»");
@@ -105,4 +105,29 @@ test("IA: sem quota em todos os modelos, a explicação em português e o erro t
   assert.equal(esperaDoGroq("Please try again in 10m5.232s."), (10 * 60 + 5.232) * 1000 + 30e3);
   assert.equal(esperaDoGroq("Please try again in 1h2m"), (3600 + 120) * 1000 + 30e3);
   assert.equal(esperaDoGroq("sem indicação"), 15 * 60e3);
+});
+
+test("IA: uma resposta vazia ou cortada passa ao modelo seguinte, e os pedidos da tradução não apagam os dos outros usos", async () => {
+  const original = globalThis.fetch;
+  const antes = { g: process.env.GROQ_API_KEY, ge: process.env.GEMINI_API_KEY, c: process.env.ANTHROPIC_API_KEY, m: process.env.IA_MOTORES };
+  const pedidos = [];
+  try {
+    _iaTeste.limpar();
+    process.env.GROQ_API_KEY = "teste"; delete process.env.GEMINI_API_KEY; delete process.env.ANTHROPIC_API_KEY; delete process.env.IA_MOTORES;
+    globalThis.fetch = async (url, op) => {
+      const modelo = JSON.parse(op.body).model;
+      pedidos.push(modelo);
+      const content = modelo === "a" ? "" : modelo === "b" ? '{"t": "cort' : '{"t": "ok"}';
+      return { ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: modelo === "c" ? "stop" : "length", message: { content } }] }) };
+    };
+    const r = await pedirIA({ sistema: "s", pedido: "p", uso: "títulos de teste", modelosGroq: ["a", "b", "c"] });
+    assert.deepEqual([r.json, r.modelo, pedidos], [{ t: "ok" }, "c", ["a", "b", "c"]]);
+    await assert.rejects(pedirIA({ sistema: "s", pedido: "p", uso: "falha de teste", modelosGroq: ["a"] }), (e) => e.codigo === "falhou" && /0 caracteres, fim: length/.test(e.detalhe));
+    for (let i = 0; i < 20; i++) await pedirIA({ sistema: "s", pedido: "p", uso: "tradução de teste", modelosGroq: ["c"] });
+    const n = (u) => estadoIA().ultimos.filter((x) => x.uso === u).length;
+    assert.deepEqual([n("títulos de teste"), n("tradução de teste")], [1, 8]);
+  } finally {
+    globalThis.fetch = original;
+    for (const [k, v] of [["GROQ_API_KEY", antes.g], ["GEMINI_API_KEY", antes.ge], ["ANTHROPIC_API_KEY", antes.c], ["IA_MOTORES", antes.m]]) { if (v == null) delete process.env[k]; else process.env[k] = v; }
+  }
 });
