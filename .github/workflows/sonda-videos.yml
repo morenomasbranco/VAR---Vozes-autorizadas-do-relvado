@@ -1,0 +1,20 @@
+# Vê se os vídeos em HLS do site (Sport TV) tocam num Chrome a sério, e o que a Kaltura responde a cada passo.
+name: sonda-videos
+on:
+  push:
+    branches-ignore: [main]
+    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml", "web/src/video*.js", "server/sources/sporttv.js"]
+  workflow_dispatch:
+jobs:
+  videos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SITE: https://p01--var--tdhb8zl9kmy6.code.run
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1
+      - run: node scripts/sonda-videos.js
