@@ -1,133 +1,159 @@
 // Secção «Distritais»: uma coluna por associação de futebol, à maneira da «Ronda pela atualidade», com as notícias e
 // os comunicados da própria associação, a imprensa que fala dela e os posts mais recentes do Instagram dos clubes. Os dados vêm de /api/distritais; o que é novo chega pelos eventos «distrital» (posts) e «oficial»
 // (notícias, que o App passa como evento da janela «distrital-noticia»). As imagens passam pelo servidor.
-// Por cima de tudo, duas faixas à maneira do Feed: os jogos de hoje, das distritais à Liga 3 (/api/pt/aovivo, que
-// já não aparecem no Feed), e
-// as transmissões em direto nos canais de YouTube das associações, do Canal 11 e da FPF (/api/distritais/diretos).
+// Por cima de tudo, a escolha da associação e da competição, os jogos das distritais que estão em direto
+// (/api/pt/aovivo) e as transmissões nos canais de YouTube das associações, do Canal 11 e da FPF
+// (/api/distritais/diretos). A Liga 3 e os Campeonatos de Portugal e dos Açores não aparecem aqui: os jogos deles estão
+// nos «Jogos a decorrer» da Ronda pela atualidade, onde também aparecem os das distritais (com a mesma escolha).
 // os logótipos que passam pelo servidor vêm com o endereço relativo (/api/distritais/logo…); os que faltam escondem-se
 const logoSrc = (u) => (u && u.startsWith("/") ? (import.meta.env.VITE_API_URL || "") + u : u);
 const escondeImg = (e) => { e.currentTarget.style.display = "none"; };
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// das distritais à Liga 3: as provas das associações (de qualquer modalidade) e, da FPF, a Liga 3, o Campeonato de
+// abaixo da II Liga: as provas das associações (de qualquer modalidade) e, da FPF, a Liga 3, o Campeonato de
 // Portugal e o dos Açores. As provas regionais que chegaram como da FPF (pelo Sofascore) contam pelo nível ou pelo nome
 const NACIONAIS_BAIXO = /liga 3|campeonato de portugal|campeonato (de futebol )?dos a[cç]ores/i;
 const REGIONAL = /\bAF\b|associa[cç][aã]o de futebol|distrital|divis[aã]o de (elite|honra)|pr[oó][ -]?nacional|\bsabseg\b/i;
 export const daBase = (j) => String(j.org || "").startsWith("af-") || j.nivel === "distrital"
   || (j.org === "fpf" && (((j.mod || "futebol") === "futebol" && NACIONAIS_BAIXO.test(j.compNome || "")) || REGIONAL.test(j.compNome || "")));
+// só as distritais: sem a Liga 3 e os Campeonatos de Portugal e dos Açores, que são da FPF
+export const ehDistrital = (j) => daBase(j) && !(j.org === "fpf" && NACIONAIS_BAIXO.test(j.compNome || ""));
 // em direto só quando alguém disse que está a decorrer e dentro da hora do jogo (até meia hora depois do fim provável);
 // os que deviam ter começado e de que ninguém disse nada («sem informação») não contam como em direto
 const DURACAO_MIN = { futebol: 115, futsal: 95 };
 const passouDaHora = (j, agora = Date.now()) => !!j.inicio && !j.semHora && agora > j.inicio + ((DURACAO_MIN[j.mod] || 115) + 30) * 60000;
-const AO_VIVO = (j) => ["direto", "intervalo"].includes(j.estado) && !passouDaHora(j);
+export const AO_VIVO = (j) => ["direto", "intervalo"].includes(j.estado) && !passouDaHora(j);
 const hhmm = (t) => new Date(t).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
 const diaDe = (t) => new Date(t).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" });
 
-// a divisão das faixas: uma por associação e, nos nacionais, uma por campeonato
-const NOMES_GRUPO = { liga3: "Liga 3", cp: "Campeonato de Portugal", acores: "Campeonato dos Açores", fpf: "FPF", canal11: "Canal 11" };
-const grupoDoTexto = (t) => (/liga 3/i.test(t) ? "liga3" : /campeonato de portugal/i.test(t) ? "cp" : /campeonato (de futebol )?dos a[cç]ores/i.test(t) ? "acores" : null);
-const grupoJogo = (j) => (String(j.org || "").startsWith("af-") ? j.org : grupoDoTexto(j.compNome || "") || j.org);
-// as transmissões dos canais das associações ficam na associação; as da FPF e do Canal 11 vão para o campeonato do título
-const grupoVideo = (v) => (String(v.org || "").startsWith("af-") ? v.org : grupoDoTexto(v.titulo || "") || v.org);
-const faseJogo = (j) => (AO_VIVO(j) ? 0 : j.estado === "agendado" && !j.porConfirmar ? 1 : 2);
-const porFase = (a, b) => faseJogo(a) - faseJogo(b) || (faseJogo(a) === 2 ? (b.inicio || 0) - (a.inicio || 0) : (a.inicio || 0) - (b.inicio || 0));
+// a associação e a competição escolhidas (guardadas neste browser): valem para esta secção e para os jogos das distritais
+// nos «Jogos a decorrer» da Ronda
+export const TODAS = "todas";
+export function lerEscolha() {
+  try { const e = JSON.parse(localStorage.getItem("dist-escolha") || "null"); if (e?.org) return { org: e.org, comp: e.comp || TODAS }; } catch { /* */ }
+  return { org: TODAS, comp: TODAS };
+}
+export const guardarEscolha = (e) => { try { localStorage.setItem("dist-escolha", JSON.stringify(e)); } catch { /* */ } };
+export const naEscolha = (j, e) => (e.org === TODAS || j.org === e.org) && (e.comp === TODAS || j.comp === e.comp);
 
-// as duas faixas (jogos e YouTube), com uma linha de botões para escolher a associação ou o campeonato
-function FaixasDaBase({ API, agora, orgs = [] }) {
-  const [jogos, setJogos] = useState(null);
+// as provas da FPF que não são das distritais, nos títulos das transmissões
+const grupoDoTexto = (t) => (/liga 3/i.test(t) ? "liga3" : /campeonato de portugal/i.test(t) ? "cp" : /campeonato (de futebol )?dos a[cç]ores/i.test(t) ? "acores" : null);
+const NOMES_GRUPO = { fpf: "FPF", canal11: "Canal 11" };
+const videoDistrital = (v) => String(v.org || "").startsWith("af-") || !grupoDoTexto(v.titulo || "");
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const POR_VEZ = 60;
+
+// a escolha da associação e da competição, os jogos em direto e as transmissões do YouTube
+function FaixasDaBase({ API, agora, orgs = [], escolha, setEscolha }) {
+  const [jogos, setJogos] = useState(null); // os jogos de hoje das distritais (só se mostram os que estão em direto)
   const [yt, setYt] = useState(null);
-  const [grupo, setGrupo] = useState(() => { try { return localStorage.getItem("dist-grupo") || "todos"; } catch { return "todos"; } });
+  const [provas, setProvas] = useState({}); // associação → as competições dela
   useEffect(() => {
     const ler = () => {
-      fetch(`${API}/api/pt/aovivo`).then((r) => r.json()).then((l) => setJogos(Array.isArray(l) ? l.filter(daBase) : [])).catch(() => {});
+      fetch(`${API}/api/pt/aovivo`).then((r) => r.json()).then((l) => setJogos(Array.isArray(l) ? l.filter(ehDistrital) : [])).catch(() => {});
       fetch(`${API}/api/distritais/diretos`).then((r) => r.json()).then(setYt).catch(() => {});
     };
     ler();
     const t = setInterval(ler, 30e3);
-    return () => clearInterval(t);
+    // o resultado que muda chega logo pelo stream do site
+    const mudou = (e) => { const j = e.detail; if (j?.id && ehDistrital(j)) setJogos((l) => (l ? [...l.filter((x) => x.id !== j.id), j] : l)); };
+    window.addEventListener("pt-jogo", mudou);
+    return () => { clearInterval(t); window.removeEventListener("pt-jogo", mudou); };
   }, [API]);
-  const escolher = (g) => { setGrupo(g); try { localStorage.setItem("dist-grupo", g); } catch { /* */ } };
-  const videos = yt ? [...(yt.aoVivo || []), ...(yt.aSeguir || [])] : [];
-  // a ordem: os campeonatos nacionais, as associações (pela ordem das colunas), a FPF e o Canal 11
-  const ordem = ["liga3", "cp", "acores", ...orgs.map((o) => o.key), "fpf", "canal11"];
-  const nomeDe = (g) => NOMES_GRUPO[g] || orgs.find((o) => o.key === g)?.nome || g;
-  const pos = (g) => { const i = ordem.indexOf(g); return i < 0 ? 999 : i; };
-  const contagem = new Map();
-  for (const j of jogos || []) { const g = grupoJogo(j); const c = contagem.get(g) || { n: 0, vivo: 0 }; c.n++; if (AO_VIVO(j)) c.vivo++; contagem.set(g, c); }
-  for (const v of videos) { const g = grupoVideo(v); const c = contagem.get(g) || { n: 0, vivo: 0 }; c.n++; if (v.aoVivo) c.vivo++; contagem.set(g, c); }
-  const grupos = [...contagem.keys()].sort((x, y) => pos(x) - pos(y));
-  // nas faixas, os grupos com jogos em direto vêm primeiro
-  const posFaixa = (k) => (contagem.get(k)?.vivo ? 0 : 1000) + pos(k);
-  const g = grupo !== "todos" && !contagem.has(grupo) && jogos && yt ? "todos" : grupo;
-  const doGrupo = (lista, gr) => (g === "todos" ? lista : lista.filter((x) => gr(x) === g));
-  // jogos e vídeos arrumados por grupo (com o nome do grupo antes de cada um, quando se veem todos)
-  const arrumar = (lista, gr, ord) => {
-    const l = [...lista].sort((x, y) => posFaixa(gr(x)) - posFaixa(gr(y)) || ord(x, y));
-    const out = [];
-    let ant = null;
-    for (const x of l) {
-      if (g === "todos" && gr(x) !== ant) { ant = gr(x); out.push({ sep: ant }); }
-      out.push({ x });
-    }
-    return out;
-  };
-  const jogosVer = arrumar(doGrupo(jogos || [], grupoJogo), grupoJogo, porFase).slice(0, 90);
-  const videosVer = arrumar(doGrupo(videos, grupoVideo), grupoVideo, (x, y) => (y.aoVivo ? 1 : 0) - (x.aoVivo ? 1 : 0) || (x.inicio || 9e15) - (y.inicio || 9e15));
+  const { org, comp } = escolha;
+  useEffect(() => {
+    if (org === TODAS || provas[org]) return;
+    fetch(`${API}/api/pt/provas?org=${encodeURIComponent(org)}`).then((r) => r.json()).then((l) => { if (Array.isArray(l)) setProvas((x) => ({ ...x, [org]: l })); }).catch(() => {});
+  }, [API, org]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const vivos = (jogos || []).filter(AO_VIVO);
+  const pos = (k) => { const i = orgs.findIndex((o) => o.key === k); return i < 0 ? 999 : i; };
+  const nomeDe = (k) => orgs.find((o) => o.key === k)?.nome || NOMES_GRUPO[k] || (jogos || []).find((j) => j.org === k)?.orgNome || k;
+  const nVivos = (f) => vivos.filter(f).length;
+  const rotulo = (nome, n) => (n ? `${nome} · ${n} em direto` : nome);
+  // as competições: as que o site conhece e as que têm jogos hoje, com as que estão em direto primeiro
+  const comps = org === TODAS ? [] : [...new Map([...(provas[org] || []), ...(jogos || []).filter((j) => j.org === org).map((j) => ({ id: j.comp, nome: j.compNome }))].map((c) => [c.id, c])).values()]
+    .map((c) => ({ ...c, n: nVivos((j) => j.comp === c.id) })).sort((a, b) => !!b.n - !!a.n);
+  const ver = vivos.filter((j) => naEscolha(j, escolha)).sort((a, b) => pos(a.org) - pos(b.org) || String(a.compNome).localeCompare(String(b.compNome), "pt") || (a.inicio || 0) - (b.inicio || 0));
+  const porComecar = (jogos || []).filter((j) => naEscolha(j, escolha) && j.estado === "agendado" && !j.semHora && j.inicio > agora).sort((a, b) => a.inicio - b.inicio);
+  const videos = yt ? [...(yt.aoVivo || []), ...(yt.aSeguir || [])].filter(videoDistrital).filter((x) => org === TODAS || x.org === org) : [];
+  const posV = (x) => (x.org === "fpf" ? 1000 : x.org === "canal11" ? 1001 : pos(x.org));
+  // os vídeos arrumados por associação (com o nome dela antes de cada grupo, quando se veem todas)
+  const videosVer = [];
+  for (const x of [...videos].sort((a, b) => (b.aoVivo ? 1 : 0) - (a.aoVivo ? 1 : 0) || posV(a) - posV(b) || (a.inicio || 9e15) - (b.inicio || 9e15))) {
+    if (org === TODAS && videosVer.at(-1)?.x?.org !== x.org) videosVer.push({ sep: x.org });
+    videosVer.push({ x });
+  }
   if (!jogos && !yt) return null;
   return (
     <>
-      {grupos.length > 0 && (
-        <div className="seg lvls dgrupos" role="group" aria-label="Associação ou campeonato">
-          <button aria-pressed={g === "todos"} onClick={() => escolher("todos")}>Todos</button>
-          {grupos.map((k) => (
-            <button key={k} aria-pressed={g === k} onClick={() => escolher(k)}>
-              {contagem.get(k).vivo > 0 && <i className="dvivo" aria-label="em direto" />}{nomeDe(k)}<span className="ct">{contagem.get(k).n}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {jogos && <JogosDaBase itens={jogosVer} total={(jogos || []).length} vivos={doGrupo(jogos, grupoJogo).filter(AO_VIVO).length} titulo={g === "todos" ? "Das distritais à Liga 3" : nomeDe(g)} nomeDe={nomeDe} />}
-      {yt && <DiretosYoutube itens={videosVer} d={yt} agora={agora} nomeDe={nomeDe} titulo={g === "todos" ? "Canais das associações, do Canal 11 e da FPF" : nomeDe(g)} />}
+      <div className="descolha" role="group" aria-label="Resultados que queres ver">
+        <label>Associação
+          <select value={org} onChange={(e) => setEscolha({ org: e.target.value, comp: TODAS })}>
+            <option value={TODAS}>{rotulo("Todas as associações", vivos.length)}</option>
+            {orgs.map((o) => <option key={o.key} value={o.key}>{rotulo(o.nome, nVivos((j) => j.org === o.key))}</option>)}
+          </select>
+        </label>
+        <label>Competição
+          <select value={comps.some((c) => c.id === comp) ? comp : TODAS} disabled={org === TODAS} onChange={(e) => setEscolha({ org, comp: e.target.value })}>
+            <option value={TODAS}>{org === TODAS ? "Escolhe primeiro a associação" : "Todas as competições"}</option>
+            {comps.map((c) => <option key={c.id} value={c.id}>{rotulo(c.nome, c.n)}</option>)}
+          </select>
+        </label>
+        {org !== TODAS && <button className="textbtn" onClick={() => setEscolha({ org: TODAS, comp: TODAS })}>Limpar</button>}
+      </div>
+      {jogos && <JogosDaBase jogos={ver} porComecar={porComecar} titulo={org === TODAS ? null : nomeDe(org)} />}
+      {yt && <DiretosYoutube itens={videosVer} d={yt} agora={agora} nomeDe={nomeDe} titulo={org === TODAS ? "Canais das associações, do Canal 11 e da FPF" : nomeDe(org)} />}
     </>
   );
 }
 
-// separador com o nome da associação ou do campeonato, no meio da faixa
+// separador com o nome da associação, no meio da faixa dos vídeos
 const Separador = ({ nome, video }) => <li className={`dsep ${video ? "v" : ""}`}><span>{nome}</span></li>;
 
-// faixa 1: jogos a decorrer (primeiro), depois os que ainda vão começar e os que já acabaram hoje
-function JogosDaBase({ itens, total, vivos, titulo, nomeDe }) {
+// os jogos em direto, ao centro, com o nome da associação por cima dos jogos dela
+function JogosDaBase({ jogos, porComecar, titulo }) {
+  const [quantos, setQuantos] = useState(POR_VEZ);
+  const grupos = new Map();
+  for (const j of jogos.slice(0, quantos)) { const k = j.orgNome || j.org; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(j); }
   return (
-    <section className="livebar jv dbase" aria-label="Jogos de hoje, das distritais à Liga 3">
+    <section className="livebar jv dbase" aria-label="Jogos das distritais em direto">
       <div className="livehead">
-        <span className={`pulse ${vivos ? "" : "off"}`}><i />{vivos ? `Em direto · ${vivos}` : "Jogos de hoje"}</span>
-        <span className="muted small">{titulo}</span>
+        <span className={`pulse ${jogos.length ? "" : "off"}`}><i />{jogos.length ? `Em direto · ${plural(jogos.length, "jogo", "jogos")}` : "Em direto"}</span>
+        {titulo && <span className="muted small">{titulo}</span>}
       </div>
-      {itens.length === 0 ? <p className="cempty jvhint">{total ? "Hoje não há jogos desta associação ou deste campeonato." : "Hoje não há jogos das distritais nem da Liga 3 e do Campeonato de Portugal."}</p> : (
-        <ul className="livelist jvstrip">
-          {itens.map(({ sep, x: j }) => {
-            if (sep) return <Separador key={`s:${sep}`} nome={nomeDe(sep)} />;
-            const f = faseJogo(j);
-            const placar = j.hs != null && j.as != null && f !== 1;
-            return (
-              <li key={j.id}>
-                <div className={`lcard ${f === 0 ? "" : f === 1 ? "next" : "done"}`}>
-                  <span className="lcomp" title={[j.compNome, j.serieNome].filter(Boolean).join(" · ")}>{j.compNome}{j.serieNome ? ` · ${j.serieNome}` : ""}</span>
-                  <span className="lrow"><span className="lteam">{j.logoCasa && <img className="dlogo" src={logoSrc(j.logoCasa)} alt="" loading="lazy" onError={escondeImg} />}{j.casa}</span>{placar && <b translate="no">{j.hs}</b>}</span>
-                  <span className="lrow"><span className="lteam">{j.logoFora && <img className="dlogo" src={logoSrc(j.logoFora)} alt="" loading="lazy" onError={escondeImg} />}{j.fora}</span>{placar && <b translate="no">{j.as}</b>}</span>
-                  <span className="lfoot">
-                    {f === 0 ? <span className={`lmin ${j.estado === "intervalo" ? "pausa" : ""}`} translate="no">{j.estado === "intervalo" ? "Intervalo" : j.min?.texto || "Em direto"}</span>
-                      : f === 1 ? <span className="muted small" translate="no">{j.inicio && !j.semHora ? hhmm(j.inicio) : "Hoje (hora por confirmar)"}{j.semInfo ? " · sem informação" : ""}</span>
-                        : <span className="muted small">{j.porConfirmar || ["direto", "intervalo"].includes(j.estado) ? "Resultado por confirmar" : j.oficial ? "Final (oficial)" : "Final"}</span>}
-                    {f === 0 && j.golos?.length > 0 && <span className="lult" title={j.golos.at(-1).marcador || ""}>{j.golos.at(-1).marcador ? `⚽ ${j.golos.at(-1).marcador}` : ""}</span>}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {jogos.length === 0 && (
+        <p className="cempty jvhint">
+          {titulo ? "Nenhum jogo em direto nesta escolha." : "Neste momento não há jogos das distritais em direto."}
+          {porComecar.length > 0 && ` Hoje ainda ${porComecar.length === 1 ? "começa um" : `começam ${porComecar.length}`}, ${porComecar.length === 1 ? "" : "o primeiro "}às ${hhmm(porComecar[0].inicio)}.`}
+        </p>
       )}
+      {[...grupos].map(([nome, l]) => (
+        <div key={nome} className="dgrupo">
+          {!titulo && <h3 className="dgrupo-t">{nome}</h3>}
+          <ul className="dgrelha">{l.map((j) => <li key={j.id}><CartaoJogo j={j} /></li>)}</ul>
+        </div>
+      ))}
+      {jogos.length > quantos && <p className="jvhint"><button className="textbtn" onClick={() => setQuantos((n) => n + POR_VEZ)}>Ver mais jogos ({jogos.length - quantos})</button></p>}
     </section>
+  );
+}
+
+function CartaoJogo({ j }) {
+  const equipa = (nome, logo, golos) => (
+    <span className="lrow"><span className="lteam">{logo && <img className="dlogo" src={logoSrc(logo)} alt="" loading="lazy" onError={escondeImg} />}{nome}</span>{j.hs != null && j.as != null && <b translate="no">{golos}</b>}</span>
+  );
+  const ultimo = j.golos?.at?.(-1)?.marcador;
+  return (
+    <div className="lcard">
+      <span className="lcomp" title={[j.compNome, j.serieNome].filter(Boolean).join(" · ")}>{j.compNome}{j.serieNome ? ` · ${j.serieNome}` : ""}</span>
+      {equipa(j.casa, j.logoCasa, j.hs)}
+      {equipa(j.fora, j.logoFora, j.as)}
+      <span className="lfoot">
+        <span className={`lmin ${j.estado === "intervalo" ? "pausa" : ""}`} translate="no">{j.estado === "intervalo" ? "Intervalo" : j.min?.texto || "Em direto"}</span>
+        {ultimo && <span className="lult" title={ultimo}>⚽ {ultimo}</span>}
+      </span>
+    </div>
   );
 }
 
@@ -175,7 +201,7 @@ function DiretosYoutube({ itens, d, agora, titulo, nomeDe }) {
           </div>
         </div>
       )}
-      {vids.length === 0 && <p className="cempty jvhint">{(d.aoVivo?.length || d.aSeguir?.length) ? "Neste momento não há jogos em direto nem agendados no YouTube desta associação ou deste campeonato." : "Neste momento não há jogos em direto nem agendados nos canais de YouTube das associações, do Canal 11 e da FPF."}</p>}
+      {vids.length === 0 && <p className="cempty jvhint">{(d.aoVivo?.length || d.aSeguir?.length) ? "Neste momento não há jogos em direto nem agendados no YouTube desta associação." : "Neste momento não há jogos em direto nem agendados nos canais de YouTube das associações, do Canal 11 e da FPF."}</p>}
       <ul className="vlist vrow" ref={ref}>
         {itens.map(({ sep, x: v }) => (sep ? <Separador key={`s:${sep}`} nome={nomeDe(sep)} video /> : (
           <li key={v.videoId} className={`vcard mini ${v.aoVivo ? "cat-red" : ""} ${aTocar?.videoId === v.videoId ? "dtoca" : ""}`}>
@@ -266,7 +292,7 @@ function Post({ p, API, agora }) {
 
 const VER = [["tudo", "Tudo"], ["associacao", "Associação"], ["imprensa", "Imprensa"], ["clubes", "Clubes"]];
 
-export default function Distritais({ API = "", now, query = "" }) {
+export default function Distritais({ API = "", now, query = "", escolha, setEscolha }) {
   const [d, setD] = useState(null);
   const [erro, setErro] = useState(null);
   const [n, setN] = useState({});
@@ -317,8 +343,8 @@ export default function Distritais({ API = "", now, query = "" }) {
     return { ...o, entradas: [...noticias, ...posts].sort((a, b) => b.ts - a.ts) };
   }), [d, q, ver]);
 
-  // os jogos de hoje (das distritais à Liga 3) aparecem logo, sem esperar pelas colunas das associações
-  if (!d) return <div className="dist"><FaixasDaBase API={API} agora={agora} orgs={[]} /><p className="empty">{erro || "A carregar as associações e os clubes…"}</p></div>;
+  // os jogos em direto aparecem logo, sem esperar pelas colunas das associações
+  if (!d) return <div className="dist"><FaixasDaBase API={API} agora={agora} orgs={[]} escolha={escolha} setEscolha={setEscolha} /><p className="empty">{erro || "A carregar as associações e os clubes…"}</p></div>;
   const e = d.estado || {};
   const vias = e.vias || {};
   const hora = (t) => new Date(t).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
@@ -335,7 +361,7 @@ export default function Distritais({ API = "", now, query = "" }) {
   const porLer = (e.lidosTotal || 0) < (e.perfis || e.clubes || 0);
   return (
     <div className="dist">
-      <FaixasDaBase API={API} agora={agora} orgs={d.orgs} />
+      <FaixasDaBase API={API} agora={agora} orgs={d.orgs} escolha={escolha} setEscolha={setEscolha} />
       <div className="livehead dhead">
         <div className="seg lvls" role="group" aria-label="O que mostrar">
           {VER.map(([k, t]) => <button key={k} aria-pressed={ver === k} onClick={() => setVer(k)}>{t}</button>)}
@@ -398,8 +424,17 @@ export const DIST_CSS = `
 .apito .dist .dnota{font-size:12.5px;margin:0 auto 12px;text-align:center;max-width:900px}
 .apito .dbase .dlogo{width:18px;height:18px;object-fit:contain;flex:none}
 .apito .dbase .lcard{cursor:default}
-.apito .dist .dgrupos{margin:0 0 12px;flex-wrap:wrap}
-.apito .dgrupos .dvivo{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--live);margin-right:6px;vertical-align:middle}
+.apito .descolha{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:8px 14px;margin:0 0 14px}
+.apito .descolha label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--muted);min-width:0}
+.apito .descolha select{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:var(--raise);border:1px solid var(--line);border-radius:10px;padding:7px 10px;width:290px;max-width:calc(100vw - 40px)}
+.apito .descolha select:disabled{opacity:.55}
+.apito .descolha .textbtn{padding-bottom:8px}
+.apito .dgrupo{margin:0 0 14px}
+.apito .dgrupo-t{font-family:var(--display);font-size:14px;font-weight:600;text-align:center;margin:0 0 7px}
+.apito .dgrelha{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+.apito .dgrelha .lcard{width:230px;text-align:left}
+.apito .dgrelha .lcomp{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+@media (max-width:520px){.apito .dgrelha>li{flex:1 1 100%} .apito .dgrelha .lcard{width:100%}}
 .apito .dsep{flex:0 0 auto;display:flex;align-items:center;padding:0 4px 0 10px;border-left:3px solid var(--accent);list-style:none}
 .apito .dsep span{font-family:var(--display);font-weight:600;font-size:13px;line-height:1.15;max-width:96px;white-space:normal}
 .apito .dsep.v{align-self:stretch}

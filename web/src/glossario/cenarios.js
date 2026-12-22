@@ -5,12 +5,14 @@
 // - a forma das equipas (séries de vitórias, jejuns, invencibilidades) e a classificação (líder, ultrapassagens, cauda);
 // - o que seria surpresa (o favorito pela tabela ou, sem ela, o clube grande contra um que não é);
 // - as notícias que correm sobre cada equipa (treinador novo, lesões, reforços, contestação, aniversário);
+// - a atualidade do país e do mundo (atualidade.js: uma tempestade com nome, uma greve, a lotaria…);
 // - o dérbi, o palco e as alcunhas.
 // Nada disto precisa de IA: os títulos feitos com IA (server/cenarios.js) juntam-se a estes. Nenhum título diz o
 // resultado, o marcador ou o minuto, porque ninguém os sabe antes do jogo.
 import { norm } from "./pesquisa.js";
 import { equipa, v, cap, limpo, tirar, emCidade, deCidade, baralhar, EXTENSO } from "./titulos.js";
 import { epocasDoJogo, emLisboa } from "./epocas.js";
+import { titulosDoTema } from "./atualidade.js";
 
 export const MAX_TITULO = 90; // regra do zerozero
 // modalidades em que não há empates
@@ -96,7 +98,7 @@ export function leitura(ficha, jogo = {}, contexto = {}, agora = Date.now()) {
     onde: est ? est.no : cidadeCasa || "", noite: !!jogo.inicio && !jogo.semHora && emLisboa(ts).hora >= 18,
     derbi: ["dérbi", "clássico"].find((t) => ficha.termos?.[0] === t) || null,
     tresPontos: tipo === "liga" && TRES_PONTOS.has(ficha.mod || "futebol"),
-    dia: emLisboa(ts).dia, epocas: epocasDoJogo(ts, paises),
+    dia: emLisboa(ts).dia, epocas: epocasDoJogo(ts, paises), paises, temas: contexto.noticias?.atualidade || [],
     series: { casa: seriesDe(contexto.forma?.casa), fora: seriesDe(contexto.forma?.fora) },
     favorito: favorito(ficha, tabela, contexto.equipas),
     pistas: { casa: pistasDasNoticias(contexto.noticias?.casa), fora: pistasDasNoticias(contexto.noticias?.fora) },
@@ -116,6 +118,12 @@ function caderno() {
   };
   return { lista, por };
 }
+// os títulos feitos com o contexto «x»; os que passam do tamanho por causa do nome do estádio fazem-se com a cidade
+function aCaber(x, fazer) {
+  const longos = fazer(x), curtos = fazer(x.curto || x);
+  const tam = (t) => limpo(typeof t === "string" ? t : t?.t || "").length;
+  return longos.map((t, i) => (t && tam(t) > MAX_TITULO ? curtos[i] : t));
+}
 // (as equipas das ligas norte-americanas já têm a alcunha como nome: «Lakers»)
 const apelido = (e) => (e.nome.pl ? null : e.alcunhas[0] || null);
 const alc = (e) => apelido(e) || e.nome;
@@ -124,10 +132,11 @@ const alc = (e) => apelido(e) || e.nome;
 function paraEpoca(d, w) {
   const l = w === "casa" ? "fora" : "casa";
   const W = d.E[w || "casa"], L = d.E[l];
-  return {
+  const x = {
     W: W.nome, L: L.nome, Wa: alc(W), La: alc(L), H: d.E.casa.nome, A: d.E.fora.nome, Ha: alc(d.E.casa), Aa: alc(d.E.fora),
     onde: d.onde, palco: d.est, ondeL: l === "casa" ? "em casa" : d.onde || "fora", foraDeCasa: w === "fora", noite: d.noite, dia: d.dia, tresPontos: d.tresPontos,
   };
+  return { ...x, curto: { ...x, onde: d.cidadeCasa || x.onde, ondeL: l === "casa" ? "em casa" : d.cidadeCasa || x.ondeL } };
 }
 
 function doVencedor(d, w) {
@@ -136,7 +145,8 @@ function doVencedor(d, w) {
   const s = d.series[w], tw = d.tabela?.[w], tl = d.tabela?.[l];
   const { lista, por } = caderno();
   const x = paraEpoca(d, w);
-  for (const e of d.epocas) por("epoca", e.nome)(...e.vence(x));
+  for (const e of d.epocas) por("epoca", e.nome)(...aCaber(x, (y) => e.vence(y)));
+  for (const t of d.temas) por("atualidade", t.nome)(...aCaber(x, (y) => titulosDoTema(t, "vence", y, d.paises)));
 
   const forma = por("forma", "forma");
   if (s.vitorias >= 2) forma(s.vitorias < s.n ? `${v(W, "não para", "não param")}: ${ordF(s.vitorias + 1)} vitória seguida` : null, `${v(W, "soma e segue", "somam e seguem")}: mais uma vitória`, Wa && `${v(Wa, "embala", "embalam")} de vez`);
@@ -192,7 +202,8 @@ function doVencido(d, l) {
   const s = d.series[l], tw = d.tabela?.[w], tl = d.tabela?.[l];
   const { lista, por } = caderno();
   const x = paraEpoca(d, w);
-  for (const e of d.epocas) por("epoca", e.nome)(...e.perde(x));
+  for (const e of d.epocas) por("epoca", e.nome)(...aCaber(x, (y) => e.perde(y)));
+  for (const t of d.temas) por("atualidade", t.nome)(...aCaber(x, (y) => titulosDoTema(t, "perde", y, d.paises)));
 
   const forma = por("forma", "forma");
   if (s.vitorias >= 3) forma(s.vitorias < s.n ? `Acabou-se a série: ${v(L, "cai", "caem")} depois de ${num(s.vitorias)} vitórias seguidas` : `Acabou-se o embalo: ${v(L, "volta", "voltam")} a perder`);
@@ -238,10 +249,11 @@ function doEmpate(d) {
   const g = caderno(), c = caderno(), f = caderno();
   const x = paraEpoca(d, null);
   for (const e of d.epocas) {
-    g.por("epoca", e.nome)(...e.empata(x));
+    g.por("epoca", e.nome)(...aCaber(x, (y) => e.empata(y)));
     if (e.empataCasa) c.por("epoca", e.nome)(...e.empataCasa(x));
     if (e.empataFora) f.por("epoca", e.nome)(...e.empataFora(x));
   }
+  for (const t of d.temas) g.por("atualidade", t.nome)(...aCaber(x, (y) => titulosDoTema(t, "empata", y, d.paises)));
   if (d.derbi) g.por("derbi", d.derbi)(`${cap(d.derbi)} sem dono: ${H.t} e ${A.t} empatam`);
   if (d.tipo === "liga" && d.tabela) {
     const dif = Math.abs((d.tabela.casa.pts ?? 99) - (d.tabela.fora.pts ?? 0));
@@ -273,10 +285,10 @@ function doEmpate(d) {
 }
 
 /* ───── a escolha ───── */
-// até «quantos» títulos: primeiro os da época do ano (dois), depois um de cada assunto; «volta» («Outras ideias») anda
+// até «quantos» títulos: primeiro os da época do ano e os da atualidade (dois de cada), depois um de cada assunto; «volta» («Outras ideias») anda
 // para a frente dentro de cada assunto, até os ter mostrado todos
-const COTA = [["epoca", 2], ["noticias", 1], ["surpresa", 1], ["tabela", 1], ["forma", 1], ["derbi", 1], ["palco", 1], ["geral", 1]];
-export function escolher(lista, chave = "", volta = 0, quantos = 6) {
+const COTA = [["epoca", 2], ["atualidade", 2], ["noticias", 1], ["surpresa", 1], ["tabela", 1], ["forma", 1], ["derbi", 1], ["palco", 1], ["geral", 1]];
+export function escolher(lista, chave = "", volta = 0, quantos = 7) {
   const out = [], sobras = [];
   for (const [tag, cota] of COTA) {
     const g = baralhar(lista.filter((x) => x.tag === tag), `${chave}|${tag}`);
@@ -290,7 +302,7 @@ export function escolher(lista, chave = "", volta = 0, quantos = 6) {
 
 // os três desfechos do jogo, cada um com os títulos do lado de cada equipa:
 // [{ id: "casa" | "empate" | "fora", nome, lados: [{ id, nome, papel, titulos: [{ t, tag, nome, porque }] }] }]
-export function cenariosDoJogo(ficha, jogo = {}, contexto = {}, { volta = 0, agora = Date.now(), quantos = 6 } = {}) {
+export function cenariosDoJogo(ficha, jogo = {}, contexto = {}, { volta = 0, agora = Date.now(), quantos = 7 } = {}) {
   const d = leitura(ficha, jogo, contexto, agora);
   if (!d) return [];
   const n = { casa: d.E.casa.nome, fora: d.E.fora.nome };
@@ -321,13 +333,14 @@ export function cenariosDoJogo(ficha, jogo = {}, contexto = {}, { volta = 0, ago
   return out;
 }
 
-// depois do jogo: os títulos da época do ano que servem ao resultado que houve (juntam-se às sugestões normais)
-export function titulosDaEpoca(ficha, jogo = {}, { volta = 0, agora = Date.now(), quantos = 4 } = {}) {
+// depois do jogo: os títulos da época do ano e da atualidade («temas») que servem ao resultado que houve (juntam-se às
+// sugestões normais)
+export function titulosDaEpoca(ficha, jogo = {}, { volta = 0, agora = Date.now(), quantos = 4, temas = [] } = {}) {
   const hs = Number(jogo.hs), as = Number(jogo.as);
   if (jogo.vivo || jogo.hs == null || jogo.as == null || Number.isNaN(hs) || Number.isNaN(as)) return [];
-  const d = leitura(ficha, jogo, {}, agora);
-  if (!d?.epocas.length) return [];
-  const so = (l) => l.filter((x) => x.tag === "epoca");
+  const d = leitura(ficha, jogo, { noticias: { atualidade: temas } }, agora);
+  if (!d || !(d.epocas.length || temas.length)) return [];
+  const so = (l) => l.filter((x) => x.tag === "epoca" || x.tag === "atualidade");
   const w = hs === as ? null : hs > as ? "casa" : "fora";
   const lista = w ? [...so(doVencedor(d, w)), ...so(doVencido(d, w === "casa" ? "fora" : "casa"))] : so(doEmpate(d).geral);
   const g = baralhar(lista, `${ficha.casa.nome}|${ficha.fora.nome}|${hs}|${as}`);

@@ -408,6 +408,7 @@ try {
 try {
   const est = await j("/api/glossario/jogos/estado");
   linha("== agenda ==", JSON.stringify(est).slice(0, 900));
+  linha("== atualidade ==", JSON.stringify(await j("/api/glossario/atualidade/estado")).slice(0, 2500));
   const jogos = await j("/api/glossario/jogos");
   const conta = (f) => JSON.stringify(jogos.reduce((o, x) => { const k = f(x); o[k] = (o[k] || 0) + 1; return o; }, {})).slice(0, 700);
   linha("jogos por realizar:", jogos.length, "por modalidade", conta((x) => x.mod), "por origem", conta((x) => (x.espn ? "espn" : x.id.startsWith("tv:") ? "tv" : "portugal")));

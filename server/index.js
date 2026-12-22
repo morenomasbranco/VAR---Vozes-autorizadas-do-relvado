@@ -32,6 +32,7 @@ import { estadoIA } from "./ia.js";
 import { createCuriosidades } from "./curiosidades.js";
 import { createCenarios } from "./cenarios.js";
 import { createAgenda } from "./agenda.js";
+import { createAtualidade } from "./atualidade.js";
 import { createImagens } from "./imagens.js";
 import { createPortugal } from "./pt/index.js";
 import { restaurar, rotasCopia } from "./copia.js";
@@ -576,7 +577,10 @@ app.get("/api/glossario/curiosidades", (req, res, next) => (req.query.web ? limi
   (req, res) => responder(res, curiosidades({ h: req.query.h, a: req.query.a, comp: req.query.comp, mod: req.query.mod, naWeb: !!req.query.web })));
 // Títulos pré-preparados: a forma, a classificação e as notícias do jogo; os da IA só com ?ia=1 (contam
 // para o limite se ainda não estiverem guardados)
-const cenarios = createCenarios({ log, dadosDoJogo, itens: () => store.all(1500), ligas: LIGAS });
+const atualidade = createAtualidade();
+app.get("/api/glossario/atualidade", (req, res) => res.json(atualidade.temas()));
+app.get("/api/glossario/atualidade/estado", (req, res) => res.json(atualidade.estado()));
+const cenarios = createCenarios({ log, dadosDoJogo, itens: () => store.all(1500), ligas: LIGAS, atualidade });
 app.get("/api/glossario/cenarios", (req, res, next) => (req.query.ia && !cenarios.guardado(req.query) ? limiteIA(req, res, next) : next()), (req, res) => {
   const { h, a, comp, mod, pais, inicio, volta, ia } = req.query;
   return responder(res, cenarios({ h, a, comp, mod, pais, inicio, volta, ia: !!ia }));
@@ -623,7 +627,7 @@ const servidor = app.listen(PORT, () => log(`[VAR] servidor em http://localhost:
 // bloqueiam o servidor (FPF, associações, Instagram, Facebook, Sofascore)
 ligarRetransmissor(servidor, { log }).catch((e) => log(`[Retransmissor] não arrancou: ${e.message}`));
 
-startRss(RSS, onPost, log, ESTADO_RSS);
+startRss(RSS, onPost, log, ESTADO_RSS, atualidade.juntar);
 zapping.start();
 startReddit(VIDEOS_CFG.reddit || [], (p) => videos.add(p), log, ESTADO_VIDEOS.reddit, { relayAtivo: () => Date.now() - (ESTADO_VIDEOS.relay?.ultimo || 0) < 3 * 60e3 });
 startTgVideos(VIDEOS_CFG.telegram || [], (p) => videos.add(p), log, ESTADO_VIDEOS.telegram);
