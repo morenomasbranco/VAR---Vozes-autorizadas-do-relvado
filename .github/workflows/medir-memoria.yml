@@ -1,0 +1,30 @@
+# Mede a memória do servidor com as fontes reais (scripts/medir-memoria.js), lado a lado: o que está publicado e o ramo.
+# Corre quando se pede à mão, ou quando o próprio script muda. Sem chaves nenhumas.
+name: medir-memoria
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [scripts/medir-memoria.js, .github/workflows/medir-memoria.yml]
+permissions:
+  contents: read
+jobs:
+  memoria:
+    strategy:
+      fail-fast: false
+      matrix:
+        versao: [publicado, ramo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ramo }
+      - uses: actions/checkout@v4
+        with: { path: publicado, ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: ${{ matrix.versao }}
+      - name: medir
+        run: node --expose-gc --max-old-space-size=3000 ramo/scripts/medir-memoria.js ${{ matrix.versao }}
+        env: { MINUTOS: "8", PORT: "3001" }

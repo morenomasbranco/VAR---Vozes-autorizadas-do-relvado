@@ -85,3 +85,10 @@ export function formatador(lingua, opcoes) {
   if (!f) formatadores.set(k, (f = new Intl.DateTimeFormat(lingua, opcoes)));
   return f;
 }
+
+// O que se guarda de uma página lida passa sempre por aqui. No Node, um texto cortado de outro (match, slice, split, o
+// leitor de RSS) não é uma cópia: aponta para o texto inteiro, e um título de 40 letras prende na memória a página de
+// onde saiu enquanto existir. Com milhares de títulos guardados, o site enchia a memória em duas ou três horas e reiniciava
+export function soltar(v) {
+  try { return structuredClone(v); } catch { return v; } // (só os textos e dados simples se copiam)
+}

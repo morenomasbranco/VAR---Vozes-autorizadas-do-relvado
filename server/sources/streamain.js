@@ -2,7 +2,7 @@
 // resumos partilhados pouco depois dos jogos. Como o site mistura tudo (não tem categoria de desporto),
 // só entram os vídeos cujo título é de futebol. A lista vem já na página; cada vídeo toca no site pelo
 // leitor do próprio Streamain (streamain.com/embed/<id>).
-import { sleep, lerTexto } from "../util.js";
+import { sleep, lerTexto, soltar } from "../util.js";
 
 const PAGINAS = (process.env.STREAMAIN_PAGINAS || "https://streamain.com/en,https://streamain.com/en/videos?page=1")
   .split(",").map((s) => s.trim()).filter(Boolean);
@@ -95,7 +95,7 @@ export function startStreamain(add, log, estado = {}) {
         try {
           const res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "en;q=0.9,pt;q=0.8" } });
           if (!res.ok) throw new Error(`o Streamain respondeu ${res.status} em ${url}`);
-          const lista = lerPagina(await lerTexto(res), res.url || url);
+          const lista = soltar(lerPagina(await lerTexto(res), res.url || url));
           lidos += lista.length;
           for (const v of lista.reverse()) {
             if (vistos.has(v.post_id)) continue;

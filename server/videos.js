@@ -7,7 +7,7 @@ import fs from "node:fs";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { reserva } from "./memoria.js";
-import { norm } from "./util.js";
+import { norm, soltar } from "./util.js";
 import { simil } from "./sources/zapping.js";
 import { aceita as aceitaStreamain } from "./sources/streamain.js";
 import { tituloSujo } from "./sources/sporttv.js";
@@ -391,7 +391,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
         html.match(/<video[^>]+poster=["']([^"']+)["']/i)?.[1],
         html.match(/"thumbnailUrl"\s*:\s*"([^"]+)"/i)?.[1],
       ].filter(Boolean).map((u) => { try { return new URL(u.replace(/&amp;/g, "&").replace(/\\\//g, "/"), r.url).href; } catch { return null; } }).find(Boolean);
-      if (img) imagensDaPagina.set(k, img);
+      if (img) imagensDaPagina.set(k, soltar(img));
       const cand = [
         html.match(/<meta[^>]+property=["']og:video(?::secure_url|:url)?["'][^>]+content=["']([^"']+)["']/i)?.[1],
         html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:video(?::secure_url|:url)?["']/i)?.[1],
@@ -401,7 +401,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
         html.match(/"contentUrl"\s*:\s*"([^"]+\.(?:mp4|m3u8)[^"]*)"/i)?.[1],
         html.match(/["'](https?:[^"'\s]+\.(?:mp4|m3u8)(?:\?[^"'\s]*)?)["']/i)?.[1],
       ].filter(Boolean).map((u) => { try { return new URL(u.replace(/&amp;/g, "&").replace(/\\\//g, "/"), r.url).href; } catch { return null; } }).filter(Boolean);
-      const f = cand.find((u) => /^https:/.test(u)) || cand[0] || null;
+      const f = soltar(cand.find((u) => /^https:/.test(u)) || cand[0] || null);
       resolvidos.set(k, f);
       return f;
     } catch { return null; }
@@ -454,6 +454,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
   let fila = Promise.resolve();
   const add = (raw) => {
     if (!raw?.post_id || vistos.has(raw.post_id)) { estado.recebidos++; return Promise.resolve(null); }
+    raw = soltar(raw);
     const hash = hashMiniatura(raw.thumbnail);
     const p = fila.then(async () => addUm(raw, await hash)).catch((e) => { log(`[Vídeos] ${e.message}`); return null; });
     fila = p;

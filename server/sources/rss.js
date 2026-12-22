@@ -2,7 +2,7 @@
 // Se o site bloquear o servidor, não indicar o feed ou tiver um feed parado, a fonte passa a ser lida pelo
 // feed público do Google News para esse site (atraso de alguns minutos, mas funciona a partir de qualquer servidor).
 import Parser from "rss-parser";
-import { sleep, hash, BACKFILL_MS, lerTexto, entidades, conserta } from "../util.js";
+import { sleep, hash, BACKFILL_MS, lerTexto, entidades, conserta, soltar } from "../util.js";
 
 const parser = new Parser({
   timeout: 10000,
@@ -155,7 +155,7 @@ export async function readFeed(url, cache = {}, opcoes = {}) {
   try {
     const texto = await lerTexto(res);
     if (opcoes.artigo && /^\s*\{/.test(texto)) return dePosts2(JSON.parse(texto), opcoes.artigo) || (() => { throw new Error("json"); })();
-    return await parser.parseString(texto);
+    return soltar(await parser.parseString(texto));
   } catch {
     throw fail("o endereço não é um feed RSS válido", { parse: true });
   }

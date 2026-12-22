@@ -7,7 +7,7 @@
 // Se a FPF mudar a página e o leitor deixar de encontrar jogos, o `npm run fpf-sonda -- <endereço>` mostra o
 // que foi lido e grava a página em data/fpf-sonda/ para se ajustar o leitor.
 import { parse, nos, texto, pedacos, porTag, atributos, acima } from "./html.js";
-import { sleep, lerTexto, norm, formatador } from "../util.js";
+import { sleep, lerTexto, norm, formatador, soltar } from "../util.js";
 import { buscar } from "../ponte.js";
 
 export const BASE = (process.env.FPF_BASE || "https://resultados.fpf.pt").replace(/\/$/, "");
@@ -31,7 +31,7 @@ const URL_SERIE = [
 export const estado = { pedidos: 0, erros: 0, ultimoErro: null, ultimoOk: null, urlJornada: null, urlSerie: null, bloqueado: false };
 // o início das últimas respostas de cada tipo, para se ver o que a FPF devolve ao servidor (/api/pt/amostra)
 export const amostras = {};
-const guardaAmostra = (tipo, url, txt) => { amostras[tipo] = { url, ts: Date.now(), tamanho: String(txt || "").length, inicio: String(txt || "").slice(0, 20000) }; };
+const guardaAmostra = (tipo, url, txt) => { amostras[tipo] = { url, ts: Date.now(), tamanho: String(txt || "").length, inicio: soltar(String(txt || "").slice(0, 20000)) }; };
 
 let fila = Promise.resolve();
 let ultimo = 0;
@@ -370,13 +370,13 @@ export const tituloDe = (raiz) => {
 export async function competicoesDaAssociacao(assocId, epoca) {
   const url = `/Competition/GetCompetitionsByAssociation?associationId=${assocId}&seasonId=${epoca}`;
   const html = await pedir(url);
-  const lista = lerListaCompeticoes(html);
+  const lista = soltar(lerListaCompeticoes(html));
   if (!amostras.lista || !lista.length) guardaAmostra("lista", url, html);
   return lista;
 }
 export async function competicoesNacionais() {
   const html = await pedir("/");
-  const lista = lerListaCompeticoes(html);
+  const lista = soltar(lerListaCompeticoes(html));
   if (!lista.length) guardaAmostra("nacionais", "/", html);
   return lista;
 }
@@ -388,7 +388,7 @@ export function lerPaginaCompeticao(html) {
 export async function competicao(competitionId, epoca) {
   const url = `/Competition/Details?competitionId=${competitionId}&seasonId=${epoca}`;
   const html = await pedir(url);
-  const p = lerPaginaCompeticao(html);
+  const p = soltar(lerPaginaCompeticao(html));
   if (!amostras.competicao || (!p.jogos.length && !p.series.length)) guardaAmostra("competicao", url, html);
   return p;
 }
@@ -402,7 +402,7 @@ async function peca(tipo, id) {
   for (const modelo of ordem) {
     try {
       const html = await pedir(modelo.replace("{id}", id), { tentativas: 1 });
-      const r = lerPaginaCompeticao(html);
+      const r = soltar(lerPaginaCompeticao(html));
       if (r.jogos.length || r.tabelas.length || r.jornadas.length) {
         if (tipo === "jornada") estado.urlJornada = modelo; else estado.urlSerie = modelo;
         return r;

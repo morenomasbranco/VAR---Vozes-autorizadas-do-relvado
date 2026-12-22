@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { formatador } from "../server/util.js";
-import { reserva, memoria, semSegredos, aliviar, MB } from "../server/memoria.js";
+import { reserva, memoria, semSegredos, aliviar, anotar, MB } from "../server/memoria.js";
 
 test("reserva: o teto em MB é do conjunto das listas, e sai o que foi usado há mais tempo", () => {
   const a = reserva("teste-a"), b = reserva("teste-b");
@@ -37,6 +37,15 @@ test("vigia: perto do limite do contentor larga metade da reserva; com folga nã
   a.clear();
 });
 
+test("curva da memória: um ponto de 10 em 10 minutos, sem crescer para sempre", () => {
+  for (let min = 0; min < 60 * 24 * 30; min++) anotar(min, 100 * MB, 200 * MB);
+  const { curva } = memoria();
+  assert.ok(curva.length > 70 && curva.length <= 144, String(curva.length));
+  assert.deepEqual(curva[0], [0, 100, 200]);
+  assert.ok(curva.at(-1)[0] > 60 * 24 * 29);
+  assert.ok(curva.every((p, i) => !i || p[0] > curva[i - 1][0]));
+});
+
 test("duas listas com o mesmo nome não se misturam", () => {
   const a = reserva("igual"), b = reserva("igual");
   a.set("x", 1);
@@ -67,4 +76,31 @@ test("datas: o servidor reutiliza os formatadores (um novo por jogo gastava mais
   const js = fs.readdirSync(new URL("../server/", import.meta.url), { recursive: true }).filter((f) => f.endsWith(".js") && f !== "util.js");
   assert.ok(js.length > 40);
   for (const f of js) assert.doesNotMatch(fs.readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8"), /new Intl\.DateTimeFormat/, f);
+});
+
+test("fontes: guardar um título ou um endereço não prende na memória a página de onde saiu", async () => {
+  const codigo = `
+    import http from "node:http";
+    import { readFeed } from "./server/sources/rss.js";
+    import { soltar } from "./server/util.js";
+    const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
+    const srv = http.createServer((q, r) => { r.setHeader("content-type", "text/xml; charset=utf-8"); r.end("<rss version='2.0'><channel><title>j</title>" + Array.from({ length: 40 }, (_, i) => "<item><title>Notícia " + i + " sobre o Benfica e o Sporting</title><link>https://jornal.pt/desporto/uma-noticia-com-endereco-comprido-" + i + "</link><description>" + ("texto da notícia " + i + " ").repeat(400) + "</description></item>").join("") + "</channel></rss>"); });
+    await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+    const url = "http://127.0.0.1:" + srv.address().port + "/";
+    const guarda = [];
+    for (let i = 0; i < 5; i++) await readFeed(url);
+    const a = heap();
+    for (let i = 0; i < 60; i++) { const { items } = await readFeed(url); guarda.push(items[3].link, items[5].title); }
+    const feed = heap() - a;
+    const b = heap();
+    for (let i = 0; i < 60; i++) guarda.push(soltar({ t: (("<b>um título qualquer " + i + "</b>") + Math.random().toString(36).repeat(30000)).match(/<b>(.*?)<\\/b>/)[1] }));
+    console.log(JSON.stringify({ feed, corte: heap() - b, n: guarda.length, t: guarda[0] }));
+    process.exit(0);`;
+  const { cod, out, err } = await new Promise((ok) => execFile(process.execPath, ["--expose-gc", "--input-type=module", "-e", codigo], (e, out, err) => ok({ cod: e?.code || 0, out, err })));
+  assert.equal(cod, 0, err);
+  const r = JSON.parse(out);
+  assert.equal(r.n, 180);
+  assert.match(r.t, /^https:\/\/jornal\.pt\/desporto\/uma-noticia/);
+  assert.ok(r.feed < 4, `o leitor de RSS prende ${r.feed.toFixed(1)} MB`); // preso, seriam uns 16 MB
+  assert.ok(r.corte < 4, `o soltar prende ${r.corte.toFixed(1)} MB`);
 });

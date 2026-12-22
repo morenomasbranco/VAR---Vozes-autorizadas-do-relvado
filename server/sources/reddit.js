@@ -6,7 +6,7 @@
 //  2. JSON público (reddit.com/…/new.json): sem conta, cerca de 10 pedidos por minuto; de 8 em 8 segundos.
 //  3. RSS público (reddit.com/…/new/.rss), quando o JSON é recusado.
 import Parser from "rss-parser";
-import { sleep } from "../util.js";
+import { sleep, soltar } from "../util.js";
 
 const UA = process.env.REDDIT_USER_AGENT || "web:var-feed:1.0 (agregador de videos de futebol)";
 const VIDEO_HOSTS = /(^|\.)(v\.redd\.it|streamable\.com|streamin\.\w+|streamja\.com|streamff\.\w+|streamgg\.com|dubz\.(co|link|live)|streamvi\.com|clippituser\.tv|mixture\.gg|juststream\.live|streambug\.io|youtube\.com|youtu\.be|x\.com|twitter\.com|imgur\.com|gfycat\.com|redgifs\.com|dailymotion\.com|dai\.ly|vimeo\.com|streamain\.com|caulse\.com|footy\.media|goalclip\.net|streamwo\.com|streamye\.com|streamnew\.(com|net)|streamclips\.\w+|clip\.dubz\.\w+|videy\.co|vidmoly\.\w+|ok\.ru|facebook\.com|fb\.watch|instagram\.com|tiktok\.com|kick\.com|twitch\.tv|clips\.twitch\.tv)$/i;
@@ -167,7 +167,7 @@ export function startReddit(subs, add, log, estado = {}, { relayAtivo = () => fa
     if (bloqueado(res, corpo)) throw Object.assign(new Error("o RSS do Reddit devolveu uma página de bloqueio"), { status: 403 });
     const feed = await rssParser.parseString(corpo);
     estado.porSub = {};
-    return { posts: (feed.items || []).map((it) => deRss(it, subs, estado.porSub)), pausa: 0 };
+    return { posts: soltar((feed.items || []).map((it) => deRss(it, subs, estado.porSub))), pausa: 0 };
   }
 
   (async () => {
