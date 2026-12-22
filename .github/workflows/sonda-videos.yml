@@ -3,7 +3,7 @@ name: sonda-videos
 on:
   push:
     branches-ignore: [main]
-    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml", "web/src/App.jsx"]
+    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml", "web/src/App.jsx", "web/src/tradutor.js"]
   workflow_dispatch:
 jobs:
   videos:

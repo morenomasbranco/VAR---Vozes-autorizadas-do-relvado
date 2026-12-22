@@ -86,5 +86,20 @@ for (let i = 1; i < total && vistos < 5; i++) {
   if (await fechar.count()) await fechar.dispatchEvent("click");
 }
 linha(`resultado: ${vistos - falhas} de ${vistos} tocaram`);
+// as línguas: escolhe o espanhol e vê se o Google Tradutor responde ao browser e se os títulos mudam
+if (await p.locator(".lingbtn").count()) {
+  const google = [];
+  p.on("response", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.status()); });
+  p.on("requestfailed", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.failure()?.errorText); });
+  const titulos = () => p.$$eval(".ctitle", (l) => l.slice(0, 40).map((x) => x.textContent));
+  const antes = new Set(await titulos());
+  await p.locator(".lingbtn").dispatchEvent("click");
+  await p.locator(".lingmenu .srcrow", { hasText: "Español" }).dispatchEvent("click");
+  await p.waitForTimeout(12000);
+  const depois = await titulos(), mudaram = depois.filter((t) => !antes.has(t));
+  linha(`\nlínguas: ${mudaram.length} de ${depois.length} títulos em espanhol · pedidos ao Google: ${google.length} (${[...new Set(google)].join(", ")})`);
+  for (const t of mudaram.slice(0, 6)) linha("   ", t.slice(0, 130));
+  if (process.env.LOCAL && !mudaram.length) falhas++;
+}
 await b.close();
 if (process.env.LOCAL && falhas) process.exitCode = 1;
