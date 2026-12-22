@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { formatador } from "../server/util.js";
-import { reserva, memoria, semSegredos, aliviar, MB } from "../server/memoria.js";
+import { reserva, memoria, semSegredos, aliviar, anotar, MB } from "../server/memoria.js";
 
 test("reserva: o teto em MB é do conjunto das listas, e sai o que foi usado há mais tempo", () => {
   const a = reserva("teste-a"), b = reserva("teste-b");
@@ -35,6 +35,15 @@ test("vigia: perto do limite do contentor larga metade da reserva; com folga nã
   assert.ok(a.size <= 10 && a.has("v19") && !a.has("v0"));
   assert.equal(memoria().apertos.vezes, 1);
   a.clear();
+});
+
+test("curva da memória: um ponto de 10 em 10 minutos, sem crescer para sempre", () => {
+  for (let min = 0; min < 60 * 24 * 30; min++) anotar(min, 100 * MB, 200 * MB);
+  const { curva } = memoria();
+  assert.ok(curva.length > 70 && curva.length <= 144, String(curva.length));
+  assert.deepEqual(curva[0], [0, 100, 200]);
+  assert.ok(curva.at(-1)[0] > 60 * 24 * 29);
+  assert.ok(curva.every((p, i) => !i || p[0] > curva[i - 1][0]));
 });
 
 test("duas listas com o mesmo nome não se misturam", () => {

@@ -95,10 +95,20 @@ export function aliviar(rss, contentor = CONTENTOR) {
   return true;
 }
 let heapMaximo = 0;
+// a curva desde o arranque, para se ver numa só leitura se a memória cresce sem parar: [minutos, heap, processo], de 10
+// em 10 minutos no primeiro dia; depois fica um ponto em cada dois, para nunca passar de umas centenas
+const curva = [];
+let passo = 10;
+export function anotar(min, heap, rss) {
+  if (curva.length && min - curva.at(-1)[0] < passo) return;
+  curva.push([Math.round(min), emMB(heap), emMB(rss)]);
+  if (curva.length > 144) { for (let i = curva.length - 2; i > 0; i -= 2) curva.splice(i, 1); passo *= 2; }
+}
 export const vigiar = (ms = 10e3) => setInterval(() => {
   const m = process.memoryUsage();
   heapMaximo = Math.max(heapMaximo, m.heapUsed);
   aliviar(m.rss);
+  anotar(process.uptime() / 60, m.heapUsed, m.rss);
 }, ms).unref();
 
 /* ───── números ───── */
@@ -106,7 +116,7 @@ export const vigiar = (ms = 10e3) => setInterval(() => {
 export function memoria() {
   const m = process.memoryUsage();
   return {
-    usada: emMB(m.rss), maximo: emMB(process.resourceUsage().maxRSS * 1024), heap: emMB(m.heapUsed), heapMaximo: emMB(Math.max(heapMaximo, m.heapUsed)), limiteHeap: emMB(v8.getHeapStatistics().heap_size_limit), contentor: CONTENTOR && emMB(CONTENTOR), apertos,
+    usada: emMB(m.rss), maximo: emMB(process.resourceUsage().maxRSS * 1024), heap: emMB(m.heapUsed), heapMaximo: emMB(Math.max(heapMaximo, m.heapUsed)), limiteHeap: emMB(v8.getHeapStatistics().heap_size_limit), contentor: CONTENTOR && emMB(CONTENTOR), apertos, curva,
     reserva: emMB(bytes), tetoReserva: emMB(TETO), listas: Object.fromEntries(Object.entries(porLista).map(([k, n]) => [k, emMB(n)])), falhas,
   };
 }

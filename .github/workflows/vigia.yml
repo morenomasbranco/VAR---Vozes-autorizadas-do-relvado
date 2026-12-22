@@ -1,4 +1,5 @@
-# Vigia: de hora a hora confirma que o site responde e regista a memória que está a usar e desde quando está de pé.
+# Vigia: confirma que o site responde e regista a memória que está a usar, a curva desde o arranque e desde quando está de
+# pé. Está marcada de hora a hora, mas o GitHub só a corre três ou quatro vezes por dia: por isso é o site que guarda a curva.
 # Falha (e o GitHub assinala-o) só se o site não responder durante uns quatro minutos: uma publicação demora menos de um.
 name: vigia
 on:
