@@ -339,7 +339,7 @@ As tabelas são calculadas a partir dos resultados, com os jogos a decorrer incl
 | `IA_POR_HORA` | pedidos de IA (títulos pré-preparados e pesquisa na web das curiosidades) por pessoa e por hora (40; o nome antigo, `DECLARACOES_POR_HORA`, ainda serve). Não contam os títulos escritos pelo próprio site, os da IA que já estão guardados para o jogo, nem as curiosidades que vêm de dados (ESPN e Portugal) |
 | `TRADUTOR_GROQ_MODEL`, `TRADUTOR_IA_TOKENS_DIA` | tradução dos títulos para português pela IA do Groq (por omissão só o `qwen/qwen3.8-27b`: os gpt-oss ficam para a pesquisa na web) e o orçamento de tokens por dia (250 000); passado o orçamento, ou sem quota, segue o Google Tradutor até ao dia seguinte. `TRADUTOR_IA=0` desliga a IA na tradução |
 | `EFEMERIDES_PAUSA_429_MIN` | quando a pesquisa na web responde 429 (quota esgotada), quantos minutos fica parada antes de voltar a tentar (60) |
-| `TG_CACHE_MB` | memória para os pedaços dos vídeos grandes do Telegram já descarregados (64 MB); o início e o fim de cada vídeo novo são descarregados antes do play |
+| `CACHE_MB` | memória para todas as imagens e pedaços de vídeo guardados pelo servidor (48 MB no conjunto: capas, miniaturas, Instagram, logótipos, notícias e vídeos do Telegram); o que sai volta a ser pedido à fonte |
 | `ANTHROPIC_API_KEY`, `EFEMERIDES_CLAUDE_MODEL`, `EFEMERIDES_CLAUDE_ESFORCO`, `EFEMERIDES_CLAUDE_PESQUISAS` | pesquisa do Claude para o «Nesta semana», opcional e paga (modelo `claude-opus-5-5`, esforço `medium`, 15 pesquisas por dia) |
 
 Os dados ficam em `data/pt.json` (competições e jogos), `data/pt-eventos.json` (acontecimentos) e `data/pt-clubes.json` (o que se aprendeu de cada clube). Os testes correm com `npm test`.

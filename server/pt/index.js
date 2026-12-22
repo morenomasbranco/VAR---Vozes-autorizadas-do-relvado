@@ -15,7 +15,8 @@
 //     ESPN/Sofascore do ligas.json (cartões e notícias de golo já existentes); aqui servem para as tabelas.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { norm, slug, sleep, hash, memoria } from "../util.js";
+import { norm, slug, sleep, hash } from "../util.js";
+import { memoria } from "../memoria.js";
 import * as fpf from "./fpf.js";
 import * as sofa from "./sofa.js";
 import * as web from "./web.js";

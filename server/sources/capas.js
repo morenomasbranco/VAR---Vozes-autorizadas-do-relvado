@@ -8,6 +8,7 @@
 // imagens pedidas de outros sites.
 import fs from "node:fs";
 import { sleep, slug, norm } from "../util.js";
+import { reserva } from "../memoria.js";
 
 const PAGINA = process.env.CAPAS_PAGINA || "https://sapo.pt/noticias/jornais/desporto";
 // se a página principal falhar ou vier sem capas, experimenta a nova página do SAPO
@@ -200,7 +201,7 @@ export function createCapas({ log = () => {}, broadcast = () => {} } = {}) {
   let semana = [];
   try { semana = JSON.parse(fs.readFileSync(FICHEIRO_SEMANA, "utf8")); } catch { semana = []; }
   const estado = { at: null, erro: null, total: capas.length, amostra: null, semana: { at: null, dias: 0, capas: 0, pedidos: 0, falhas: 0 } };
-  const cache = new Map(); // «id|dia» → { url, tipo, buf, at }
+  const cache = reserva("capas"); // «id|dia» → { url, tipo, buf, at }
 
   const gravar = () => {
     try {
@@ -542,7 +543,6 @@ export function createCapas({ log = () => {}, broadcast = () => {} } = {}) {
     const buf = Buffer.from(await r.arrayBuffer());
     const novo = { url: c.img, tipo: r.headers.get("content-type") || "image/jpeg", buf, at: Date.now() };
     cache.set(chave, novo);
-    if (cache.size > 400) cache.delete(cache.keys().next().value); // memória limitada
     return novo;
   }
 

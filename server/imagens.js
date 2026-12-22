@@ -7,14 +7,14 @@
 //   (a imagem de partilha, og:image).
 // Uma imagem com endereço abre-a o próprio browser (302, sem «Referer»): é mais rápido e poupa o servidor, que nem
 // sempre chega aos sites a tempo. Se não abrir, o site pede-a outra vez com ?servidor=1 e aí é o servidor que a
-// descarrega e a serve. As imagens descarregadas ficam em memória (até IMAGENS_MB). Uma notícia sem imagem não volta a
+// descarrega e a serve. As imagens descarregadas ficam em memória (na reserva comum: memoria.js). Uma notícia sem imagem não volta a
 // ser procurada durante meia hora, a não ser que entretanto chegue uma fonte com imagem. As últimas procuras ficam no
 // estado, com o que falhou em cada passo, para a sonda.
 import { interno } from "./protecao.js";
+import { reserva } from "./memoria.js";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const MAX_IMG = 5 * 1024 * 1024;
-const MAX_CACHE = (Number(process.env.IMAGENS_MB) || 48) * 1024 * 1024;
 const SEM_IMAGEM_MS = 30 * 60e3;
 const PRAZO_ENDERECO = 6 * 3600e3; // o endereço da imagem de uma notícia não muda
 const PRAZO_TOTAL = 20e3; // passado este tempo não se abrem mais páginas
@@ -135,24 +135,12 @@ async function fotoTelegram(client, ref, ms = 15000) {
 
 // «telegram»: devolve a ligação ao Telegram (ou null), para as fotografias das mensagens
 export function createImagens({ log = () => {}, telegram = () => null } = {}) {
-  const cache = new Map(); // chave → { ts, buf, tipo } | { ts, url, refs } (abre-a o browser) | { ts, sem: true, refs }
+  const cache = reserva("noticias"); // chave → { ts, buf, tipo } | { ts, url, refs } (abre-a o browser) | { ts, sem: true, refs }
   const aCaminho = new Map(); // chave → promessa
-  let bytes = 0;
   const estado = { pedidos: 0, peloServidor: 0, peloBrowser: 0, sem: 0 };
   const ultimas = []; // as últimas procuras, com os passos que falharam
 
-  const guardar = (k, v) => {
-    const ant = cache.get(k);
-    if (ant?.buf) bytes -= ant.buf.length;
-    cache.delete(k);
-    cache.set(k, v);
-    if (v.buf) bytes += v.buf.length;
-    while (bytes > MAX_CACHE && cache.size) {
-      const [k2, x] = cache.entries().next().value;
-      cache.delete(k2);
-      if (x.buf) bytes -= x.buf.length;
-    }
-  };
+  const guardar = (k, v) => cache.set(k, v);
   // quantas fontes da notícia trazem imagem: se aumentar, procura-se outra vez
   const comImagem = (it) => [it, ...(it.also || [])].filter((f) => f.img).length;
 
@@ -225,5 +213,5 @@ export function createImagens({ log = () => {}, telegram = () => null } = {}) {
     return p;
   }
 
-  return { imagem, estado: () => ({ ...estado, emCache: cache.size, mb: Math.round(bytes / 1048576), ultimas }) };
+  return { imagem, estado: () => ({ ...estado, emCache: cache.size, ultimas }) };
 }

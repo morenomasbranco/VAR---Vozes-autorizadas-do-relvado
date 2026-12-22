@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
+import { reserva } from "./memoria.js";
 import { norm } from "./util.js";
 import { simil } from "./sources/zapping.js";
 import { aceita as aceitaStreamain } from "./sources/streamain.js";
@@ -249,8 +250,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
   // Miniaturas guardadas em memória: os endereços das imagens do Reddit e do Telegram expiram ou recusam ser
   // abertos a partir de outro site, e era por isso que muitos cartões ficavam sem imagem. A imagem é descarregada
   // logo que o vídeo chega e o site passa a pedi-la ao servidor (/api/videos/thumb/:id).
-  const imagens = new Map(); // endereço da miniatura → { buf, tipo }
-  const IMG_MAX = Number(process.env.MINIATURAS_MAX) || 600;
+  const imagens = reserva("miniaturas"); // endereço da miniatura → { buf, tipo }
   const UA_IMG = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
   async function descarregaImagem(url) {
     if (!url) return null;
@@ -263,21 +263,21 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
       const buf = Buffer.from(await r.arrayBuffer());
       if (!buf.length || buf.length > 3e6) return null;
       imagens.set(url, { buf, tipo });
-      if (imagens.size > IMG_MAX) imagens.delete(imagens.keys().next().value);
       return imagens.get(url);
     } catch { return null; }
   }
   // Fotograma tirado do próprio vídeo com o ffmpeg (1.º segundo), para os vídeos que chegam sem imagem ou com uma
-  // que já não abre: fica pronto em um ou dois segundos. No máximo dois de cada vez, para não esgotar a memória.
+  // que já não abre: fica pronto em um ou dois segundos. Um de cada vez e com um só fio, para não
+  // esgotar a memória (cada fio do ffmpeg guarda os seus fotogramas).
   const FFMPEG = process.env.FFMPEG || "ffmpeg";
   let ffmpegFalta = false;
   let aCorrer = 0;
   const espera = [];
-  const vez = () => (aCorrer < 2 ? (aCorrer++, Promise.resolve()) : new Promise((r) => espera.push(r)));
+  const vez = () => (aCorrer < 1 ? (aCorrer++, Promise.resolve()) : new Promise((r) => espera.push(r)));
   const larga = () => { const r = espera.shift(); if (r) r(); else aCorrer--; };
   function umFotograma(src, seg) {
     return new Promise((ok) => {
-      const pr = spawn(FFMPEG, ["-hide_banner", "-loglevel", "error", "-user_agent", UA_IMG, "-ss", String(seg), "-i", src,
+      const pr = spawn(FFMPEG, ["-hide_banner", "-loglevel", "error", "-threads", "1", "-user_agent", UA_IMG, "-ss", String(seg), "-i", src,
         "-frames:v", "1", "-vf", "scale=480:-2", "-f", "image2", "-c:v", "mjpeg", "-q:v", "5", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] });
       const partes = [];
       const fim = setTimeout(() => pr.kill("SIGKILL"), 10000);
@@ -297,7 +297,6 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
       if (!buf) return null;
       const chave = `frame:${v.video_id}`;
       imagens.set(chave, { buf, tipo: "image/jpeg" });
-      if (imagens.size > IMG_MAX) imagens.delete(imagens.keys().next().value);
       return chave;
     } finally { larga(); }
   }
@@ -309,7 +308,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
   function brilhoDe({ buf = null, src = null, seg = 0 }) {
     return new Promise((ok) => {
       const entrada = buf ? ["-i", "pipe:0"] : ["-user_agent", UA_IMG, "-ss", String(seg), "-i", src];
-      const pr = spawn(FFMPEG, ["-hide_banner", "-loglevel", "error", ...entrada, "-frames:v", "1", "-vf", "scale=32:18,format=gray", "-f", "rawvideo", "pipe:1"], { stdio: [buf ? "pipe" : "ignore", "pipe", "ignore"] });
+      const pr = spawn(FFMPEG, ["-hide_banner", "-loglevel", "error", "-threads", "1", ...entrada, "-frames:v", "1", "-vf", "scale=32:18,format=gray", "-f", "rawvideo", "pipe:1"], { stdio: [buf ? "pipe" : "ignore", "pipe", "ignore"] });
       const partes = [];
       const fim = setTimeout(() => pr.kill("SIGKILL"), 10000);
       pr.stdout.on("data", (d) => partes.push(d));
@@ -344,7 +343,6 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
           if (f) {
             const chave = `frame:${v.video_id}:${seg}`;
             imagens.set(chave, { buf: f, tipo: "image/jpeg" });
-            if (imagens.size > IMG_MAX) imagens.delete(imagens.keys().next().value);
             v.thumbnail = chave;
             const prin = principal(v);
             if (prin) prin.thumbnail = chave; // senão a fonte principal voltava a pôr a miniatura escura
