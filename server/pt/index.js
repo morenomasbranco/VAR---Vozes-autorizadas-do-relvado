@@ -15,7 +15,7 @@
 //     ESPN/Sofascore do ligas.json (cartões e notícias de golo já existentes); aqui servem para as tabelas.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { norm, slug, sleep, hash } from "../util.js";
+import { norm, slug, sleep, hash, formatador } from "../util.js";
 import { memoria } from "../memoria.js";
 import * as fpf from "./fpf.js";
 import * as sofa from "./sofa.js";
@@ -70,12 +70,12 @@ const ESPN_MS = Math.max(5, Number(process.env.PT_ESPN_MINUTOS) || 30) * 60e3;
 
 // semana de Lisboa (segunda 00:00 → segunda seguinte), para a «jornada da semana»
 function semanaDe(ts) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(formatador("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
   const dia = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[p.weekday] ?? 0;
   const ini = fpf.deLisboa(+p.year, +p.month, +p.day - dia, 0, 0);
   return [ini, ini + 7 * 86400e3];
 }
-const diaLisboa = (ts) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
+const diaLisboa = (ts) => formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
 
 export function createPortugal({ log = console.log, broadcast = () => {}, ligas = [], noticiasDistritais = () => ({}) } = {}) {
   const st = ler(DADOS, null) || { comps: {}, jogos: {} };

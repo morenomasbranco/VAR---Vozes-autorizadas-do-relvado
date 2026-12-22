@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { formatador } from "../server/util.js";
 import { reserva, memoria, semSegredos, aliviar, MB } from "../server/memoria.js";
 
 test("reserva: o teto em MB é do conjunto das listas, e sai o que foi usado há mais tempo", () => {
@@ -55,4 +57,14 @@ test("um erro que ninguém apanhou não termina o processo, e fica no diagnósti
   assert.doesNotMatch(out, /EAAB|access_token/);
   assert.equal(semSegredos("Bearer abc.def-123 token: xyz9"), "Bearer … token: …");
   assert.equal(semSegredos("ligação recusada por www.fpf.pt"), "ligação recusada por www.fpf.pt");
+});
+
+test("datas: o servidor reutiliza os formatadores (um novo por jogo gastava mais de 100 MB)", () => {
+  const o = { timeZone: "Europe/Lisbon" };
+  assert.equal(formatador("en-CA", o), formatador("en-CA", { timeZone: "Europe/Lisbon" }));
+  assert.notEqual(formatador("en-CA", o), formatador("en-CA", { timeZone: "Europe/Madrid" }));
+  assert.equal(formatador("en-CA", o).format(new Date("2026-07-01T23:30:00Z")), "2026-07-02");
+  const js = fs.readdirSync(new URL("../server/", import.meta.url), { recursive: true }).filter((f) => f.endsWith(".js") && f !== "util.js");
+  assert.ok(js.length > 40);
+  for (const f of js) assert.doesNotMatch(fs.readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8"), /new Intl\.DateTimeFormat/, f);
 });

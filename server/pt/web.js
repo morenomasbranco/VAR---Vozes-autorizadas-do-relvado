@@ -10,7 +10,7 @@
 //     de alojamento não contam. Cada organizador é revisto de 3 em 3 horas nas tardes de jogos e de 12 em 12 horas
 //     no resto da semana, dentro de um limite diário de pedidos (PT_PESQUISA_DIA, 200 por omissão).
 // Este ficheiro só lê e normaliza; o server/pt/index.js guarda as competições e os jogos.
-import { sleep, norm } from "../util.js";
+import { sleep, norm, formatador } from "../util.js";
 import { ASSOCIACOES } from "./catalogo.js";
 
 /* ───────── ESPN ───────── */
@@ -197,7 +197,7 @@ export const MODELOS = () => [...new Set([MODELO(), ...(process.env.PT_PESQUISA_
 
 // A quota gratuita do Gemini volta à meia-noite da Califórnia (8 ou 9 da manhã em Lisboa)
 export function proximaMeiaNoitePacifico(agora = Date.now()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(agora)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(formatador("en-US", { timeZone: "America/Los_Angeles", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(new Date(agora)).map((x) => [x.type, x.value]));
   const passou = ((+p.hour * 60 + +p.minute) * 60 + +p.second) * 1000;
   return agora - passou + 86400e3 + 60e3; // e um minuto de margem
 }
@@ -250,7 +250,7 @@ function lisboa(data, hora) {
   if (!m) return null;
   const h = String(hora || "").match(/^(\d{1,2})[:h](\d{2})/);
   const palpite = Date.UTC(+m[1], +m[2] - 1, +m[3], h ? +h[1] : 12, h ? +h[2] : 0);
-  const f = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
+  const f = formatador("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
   const o = f.match(/GMT([+-])(\d{2}):(\d{2})/);
   const off = o ? (o[1] === "-" ? -1 : 1) * (+o[2] * 60 + +o[3]) * 60000 : 0;
   return { ts: palpite - off, semHora: !h };
@@ -301,7 +301,7 @@ export function lerPesquisa(texto, agora = Date.now()) {
 }
 
 export async function pesquisar(alvo, { tabela = true, agora = Date.now(), modelo = MODELO() } = {}) {
-  const hoje = new Date(agora).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const hoje = formatador("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(agora));
   const pedido = `Hoje é ${hoje}. Procura ${alvo.pedido}, na época ${epoca(agora).ano}/${String(epoca(agora).ano + 1).slice(2)}.
 Para cada competição (e série): os jogos da jornada mais recente já disputada, com os resultados, e os jogos da próxima jornada, com data e hora (se houver jogos a decorrer hoje, também esses).${tabela ? " E a classificação atual completa." : " Não é preciso a classificação."}`;
   const res = await fetch(`${GEMINI_API}/models/${modelo}:generateContent`, {
@@ -332,7 +332,7 @@ Para cada competição (e série): os jogos da jornada mais recente já disputad
 
 // dia da semana e hora em Lisboa
 function lisboaAgora(ts) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(formatador("en-GB", { timeZone: "Europe/Lisbon", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
   return { dia: p.weekday, hora: +p.hour };
 }
 // quando voltar a pesquisar um organizador: nas tardes e noites de jogos (sexta à noite, sábado, domingo e dias

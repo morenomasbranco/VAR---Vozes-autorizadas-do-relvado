@@ -1,3 +1,4 @@
+import { formatador } from "./util.js";
 // Curiosidades de um jogo a partir de dados, sem modelo de linguagem (não gastam quota e não inventam):
 // - jogos das ligas que a ESPN acompanha: o resumo do jogo na ESPN (site.api.espn.com/…/summary) traz a forma recente
 //   (lastFiveGames), os jogos desta época entre as equipas (seasonseries), a classificação, o estádio e, perto do
@@ -16,7 +17,7 @@ export const ordinal = (n) => ORDINAL[n] || `${n}.º`;
 export const data = (ts) => {
   const d = new Date(ts);
   if (Number.isNaN(d.getTime())) return null;
-  const p = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", day: "numeric", month: "numeric", year: "numeric" }).formatToParts(d);
+  const p = formatador("pt-PT", { timeZone: "Europe/Lisbon", day: "numeric", month: "numeric", year: "numeric" }).formatToParts(d);
   const v = (t) => Number(p.find((x) => x.type === t)?.value);
   return `${v("day")} de ${MESES[v("month") - 1]} de ${v("year")}`;
 };

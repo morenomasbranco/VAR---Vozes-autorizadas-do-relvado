@@ -2,7 +2,7 @@
 // taças é publicado ali poucos minutos depois de acontecer, com o formato fixo
 // «GOLO! Braga, J. Wind aos 83', Braga 1-0 Estoril», e os resumos no fim de cada jogo.
 // É um site público português, que não bloqueia servidores de alojamento como o Reddit.
-import { sleep, lerTexto } from "../util.js";
+import { sleep, lerTexto, formatador } from "../util.js";
 import { simil } from "./zapping.js";
 
 const PAGINA = process.env.VSPORTS_PAGINA || "https://vsports.pt/";
@@ -16,7 +16,7 @@ function deLisboa(s) {
   const m = String(s).match(/(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
   if (!m) return null;
   const palpite = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-  const fuso = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
+  const fuso = formatador("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
   const o = fuso.match(/GMT([+-])(\d{2}):(\d{2})/);
   return palpite - (o ? (o[1] === "-" ? -1 : 1) * (+o[2] * 60 + +o[3]) * 60000 : 0);
 }
