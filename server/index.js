@@ -27,10 +27,11 @@ import { createCapas } from "./sources/capas.js";
 import { createEfemerides } from "./sources/efemerides.js";
 import { createOficiais } from "./sources/oficiais.js";
 import { createGlossario } from "./glossario.js";
-import { createDeclaracoes, limitador } from "./declaracoes.js";
+import { limitador } from "./protecao.js";
 import { estadoIA } from "./ia.js";
 import { createCuriosidades } from "./curiosidades.js";
-import { createProsebot } from "./prosebot.js";
+import { createCenarios } from "./cenarios.js";
+import { createAgenda } from "./agenda.js";
 import { createImagens } from "./imagens.js";
 import { createPortugal } from "./pt/index.js";
 import { restaurar, rotasCopia } from "./copia.js";
@@ -544,35 +545,42 @@ app.get("/api/glossario/palavra", async (req, res) => {
   }
 });
 app.get("/api/glossario/estado", (req, res) => res.json(glossario.estado()));
-// Glossário › Declarações: escrever a peça (regras do zerozero), traduzir para português de Portugal e passar a fala de
-// um vídeo a texto. Usam os modelos gratuitos (Groq, Gemini), por isso cada pessoa tem um limite de pedidos por hora
-const declaracoes = createDeclaracoes({ log, porta: PORT, canaisTelegram: () => (VIDEOS_CFG.telegram || []).map((c) => c.canal) });
-const limiteIA = limitador({ porHora: Number(process.env.DECLARACOES_POR_HORA) || 40 });
+// Preparar jogo: a IA (curiosidades pesquisadas na web e títulos pré-preparados) usa modelos gratuitos, com quota por
+// dia, por isso cada pessoa tem um limite de pedidos por hora
+const limiteIA = limitador({ porHora: Number(process.env.IA_POR_HORA || process.env.DECLARACOES_POR_HORA) || 40 });
 const responder = (res, p) => p.then((d) => res.json(d)).catch((e) => { if (!res.headersSent) res.status(e.status || 500).json({ erro: e.message }); });
-app.post("/api/declaracoes/escrever", limiteIA, express.json({ limit: "128kb" }), (req, res) => responder(res, declaracoes.escrever(req.body || {})));
-app.post("/api/declaracoes/traduzir", limiteIA, express.json({ limit: "128kb" }), (req, res) => responder(res, declaracoes.traduzir(req.body || {})));
-// ?url=… (o endereço do vídeo) ou o próprio ficheiro no corpo do pedido (?nome=… com a extensão)
-app.post("/api/declaracoes/transcrever", limiteIA, (req, res) => responder(res, declaracoes.transcrever({ url: req.query.url ? String(req.query.url) : null, req, nome: String(req.query.nome || "") })));
-// Glossário › Preparar jogo: curiosidades do jogo escolhido. Primeiro as dos dados: do resumo da ESPN (o jogo é de
-// uma liga que a ESPN acompanha: procura-se o cartão dele para saber o número do jogo na ESPN) ou do que o site tem
-// de Portugal; a pesquisa na web (IA) só com ?web=1, e só essa conta para o limite de pedidos por hora
+app.get("/api/ia/estado", (req, res) => res.json(estadoIA()));
+// os jogos por realizar nos próximos dias (ESPN, Portugal e a grelha das transmissões)
+const agenda = createAgenda({ ligas: LIGAS, portugal: portugal.proximos, zapping: zapping.all, log });
+app.get("/api/glossario/jogos", (req, res) => res.json(agenda.lista().slice(0, 1500)));
+app.get("/api/glossario/jogos/estado", (req, res) => res.json(agenda.estado()));
+// Curiosidades do jogo escolhido. Primeiro as dos dados: do resumo da ESPN (o jogo é de uma liga que a ESPN acompanha:
+// procura-se o cartão dele, ou o jogo na agenda, para saber o número na ESPN) ou do que o site tem de Portugal; a
+// pesquisa na web (IA) só com ?web=1, e só essa conta para o limite de pedidos por hora
 const ligaEspn = new Map(LIGAS.filter((l) => l.espn).map((l) => [slug(l.nome), l.espn]));
-function dadosDoJogo({ h, a }) {
+function dadosDoJogo({ h, a, mod, inicio }) {
   let espn = null;
   for (const it of store.all(4000)) {
     if (!it.score || !String(it.id).startsWith("r:espn:") || it.score.h !== h || it.score.a !== a) continue;
     const s = ligaEspn.get(it.liga);
     if (s) { espn = { slug: s, id: String(it.id).split(":")[2] }; break; }
   }
-  return { espn, pt: espn ? null : portugal.infoJogo(h, a) };
+  if (espn) return { espn, pt: null };
+  // ainda não começou: o jogo da agenda (da ESPN, ou de Portugal à hora marcada)
+  const j = agenda.achar({ h, a, mod: mod || null, inicio });
+  if (j?.espn) return { espn: j.espn, pt: null };
+  return { espn: null, pt: (j && portugal.infoJogo(j.h, j.a, j.inicio)) || portugal.infoJogo(h, a) };
 }
 const curiosidades = createCuriosidades({ log, dadosDoJogo });
 app.get("/api/glossario/curiosidades", (req, res, next) => (req.query.web ? limiteIA(req, res, next) : next()),
   (req, res) => responder(res, curiosidades({ h: req.query.h, a: req.query.a, comp: req.query.comp, mod: req.query.mod, naWeb: !!req.query.web })));
-// Glossário › Prosebot 2.0: a crónica de um jogo a partir das notas, com as regras do zerozero
-const prosebot = createProsebot({ log });
-app.post("/api/prosebot/cronica", limiteIA, express.json({ limit: "96kb" }), (req, res) => responder(res, prosebot.cronica(req.body || {})));
-app.get("/api/declaracoes/estado", (req, res) => res.json({ ...declaracoes.estado(), prosebot: prosebot.estado(), ia: estadoIA() }));
+// Títulos pré-preparados: a forma, a classificação e as notícias do jogo; os da IA só com ?ia=1 (contam
+// para o limite se ainda não estiverem guardados)
+const cenarios = createCenarios({ log, dadosDoJogo, itens: () => store.all(1500), ligas: LIGAS });
+app.get("/api/glossario/cenarios", (req, res, next) => (req.query.ia && !cenarios.guardado(req.query) ? limiteIA(req, res, next) : next()), (req, res) => {
+  const { h, a, comp, mod, pais, inicio, volta, ia } = req.query;
+  return responder(res, cenarios({ h, a, comp, mod, pais, inicio, volta, ia: !!ia }));
+});
 app.get("/api/oficiais", (req, res) => res.json({ grupos: oficiais.grupos(), itens: oficiais.lista(Math.min(Number(req.query.limit) || 1500, 2500)) }));
 app.get("/api/oficiais/estado", (req, res) => res.json(oficiais.estado()));
 app.get("/api/retransmissor", (req, res) => res.json({ ...resumoRetransmissor(), encaminhamento: estadoEncaminhamento() }));
@@ -639,7 +647,7 @@ startTelegram(TELEGRAM, onPost, log).catch((e) => log("[Telegram]", e.message));
 startBluesky(BLUESKY, onPost, log).catch((e) => log("[Bluesky]", e.message));
 // resultados: ESPN para as ligas que a têm; GOAL API para as restantes e como reserva se a ESPN bloquear
 const goal = startResults(LIGAS.filter((l) => !l.espn && !l.sofascore), publish, log, { upsert, remove: removeItem });
-const espnLeagues = startEspn(LIGAS.filter((l) => l.espn), { publish, upsert, remove: removeItem, log, onBlocked: (lg) => goal.add([lg]), onFinal: HISTORIAS ? stories.onFinal : undefined, onJogo: portugal.externo });
+const espnLeagues = startEspn(LIGAS.filter((l) => l.espn), { publish, upsert, remove: removeItem, log, onBlocked: (lg) => goal.add([lg]), onFinal: HISTORIAS ? stories.onFinal : undefined, onJogo: (m, lg) => { agenda.ver(m, lg); portugal.externo(m, lg); } });
 // Liga 2, Liga 3, Next Gen, Liga BPI e supertaças portuguesas: Sofascore, com a GOAL API como reserva
 startSofascore(LIGAS.filter((l) => l.sofascore && !l.espn), { alimentar: espnLeagues.alimentar, log, onBlocked: (ls) => goal.add(ls) });
 if (HISTORIAS) stories.watch(espnLeagues);
@@ -658,3 +666,4 @@ teams.load(espnLeagues).then(() => {
 }).catch((e) => log(`[Emblemas] ${e.message}`));
 if (HISTORIAS) setTimeout(() => stories.backfill(espnLeagues), 15000); // depois de as fontes arrancarem
 portugal.start();
+agenda.start();

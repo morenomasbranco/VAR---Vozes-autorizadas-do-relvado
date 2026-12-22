@@ -284,20 +284,21 @@ test("glossário: preparar um jogo das ligas norte-americanas e de outros paíse
   assert.equal(mx.fora.clube.nome, "Santos Laguna");
   assert.equal(mx.prova.nome, "Liga MX (México)");
   assert.equal(f("Santos", "Flamengo", "Brasileirão", "futebol", "Brasil").casa.clube.nome, "Santos");
+  assert.equal(f("Vitória FC", "Vitória SC", "Taça de Portugal", "futebol", "Portugal").casa.clube.cidade, "Setúbal");
+  assert.equal(f("Vitória FC", "Vitória SC", "Taça de Portugal", "futebol", "Portugal").fora.clube.cidade, "Guimarães");
   assert.equal(f("Racing", "Belgrano", "Torneo Clausura", "futebol", "Argentina").prova.nome, "Liga Profesional (Argentina)");
   assert.equal(f("St. Louis", "LA Galaxy", "MLS", "futebol").casa.clube.nome, "St. Louis City");
   assert.equal(f("Qarabag", "Benfica", "Liga dos Campeões", "futebol").casa.clube.pais.n, "Azerbaijão");
 });
 
-test("glossário: sugestões de títulos para o jogo (antes, durante e depois)", () => {
+test("glossário: sugestões de títulos só depois de o jogo acabar", () => {
   const todos = (j) => { const x = todosOsTitulos(fichaDoJogo(j), j); return [...x.criativos, ...x.classicos]; };
   const t = (j, volta) => titulosDoJogo(fichaDoJogo(j), j, volta);
-  const antes = { h: "Benfica", a: "Sporting", comp: "Liga Portugal" };
-  assert.ok(todos(antes).includes("Liga Portugal: Benfica recebe Sporting"), todos(antes).join(" | "));
-  assert.ok(todos(antes).includes("Águias contra Leões: quem pisca primeiro?"));
-  assert.ok(todos(antes).includes("Benfica quer fazer do Estádio da Luz uma fortaleza"));
-  // dérbi da mesma cidade: o visitante não «chega a Lisboa»
-  assert.ok(!todos(antes).some((x) => /chegam a Lisboa/.test(x)));
+  // antes do jogo e com ele a decorrer não há sugestões (há os títulos pré-preparados: test/cenarios.test.js)
+  for (const j of [{ h: "Benfica", a: "Sporting", comp: "Liga Portugal" }, { h: "Benfica", a: "Sporting", hs: 2, as: 1, vivo: true }]) {
+    assert.deepEqual(todos(j), []);
+    assert.deepEqual(t(j), []);
+  }
   const golea = { h: "Benfica", a: "Sporting", hs: 5, as: 0, comp: "Liga Portugal", ft: true };
   for (const x of ["Benfica manda no dérbi (5–0)", "Benfica aplica chapa cinco no Estádio da Luz", "Águias esmagam Leões", "Benfica goleia Sporting por 5–0"]) {
     assert.ok(todos(golea).includes(x), `${x} :: ${todos(golea).join(" | ")}`);
@@ -310,12 +311,13 @@ test("glossário: sugestões de títulos para o jogo (antes, durante e depois)",
   assert.ok(todos(nulo).includes("Nulo entre Bahia e Mirassol"), todos(nulo).join(" | "));
   assert.ok(todos(nulo).includes("Muita luta, zero golos: Bahia 0–0 Mirassol"));
   // nas ligas norte-americanas, o verbo vai para o plural, conta-se em pontos e não há «golos» nem «chapa»
-  const nba = { h: "Cavaliers", a: "Magic", hs: 42, as: 33, comp: "NBA", mod: "basquetebol", vivo: true };
-  assert.ok(todos(nba).includes("Cavaliers estão a vencer Magic (42–33)"), todos(nba).join(" | "));
+  const nba = { h: "Cavaliers", a: "Magic", hs: 102, as: 93, comp: "NBA", mod: "basquetebol", ft: true };
+  assert.ok(todos(nba).length >= 4 && todos(nba).some((x) => /^Cavaliers (vencem|batem|superam|levam|derrotam)/.test(x)), todos(nba).join(" | "));
+  assert.ok(!todos(nba).some((x) => /golo|chapa/i.test(x)));
   const nfl = { h: "Cardinals", a: "Lions", hs: 21, as: 45, comp: "NFL", mod: "futebol_americano" };
   assert.ok(todos(nfl).includes("Lions arrasam Cardinals (45–21)"), todos(nfl).join(" | "));
   assert.ok(!todos(nfl).some((x) => /golo|chapa/i.test(x)));
-  for (const j of [antes, golea, fora, nulo, nba, nfl]) {
+  for (const j of [golea, fora, nulo, nba, nfl]) {
     const lst = t(j);
     assert.ok(lst.length >= 4 && lst.length <= 10, lst.join(" | "));
     assert.equal(new Set(lst).size, lst.length);

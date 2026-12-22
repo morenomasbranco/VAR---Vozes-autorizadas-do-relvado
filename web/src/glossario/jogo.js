@@ -75,7 +75,12 @@ export function reconhecerClube(nome, dados, mod = null, paisNome = null) {
   const tem = exatos.has(propria) && propria !== null;
   for (const m of tem ? [propria, null] : [null]) {
     const cs = exatos.get(m)?.get(k);
-    if (cs) return (paisNome && cs.find((c) => c.pais?.n === paisNome)) || cs[0];
+    if (cs) {
+      // no país do jogo (se algum for de lá), o que se chama mesmo assim: «Vitória FC» é o de Setúbal, «Vitória SC» o de Guimarães
+      const doPais = paisNome ? cs.filter((c) => c.pais?.n === paisNome) : [];
+      const quais = doPais.length ? doPais : cs;
+      return quais.find((c) => norm(c.nome) === norm(nome)) || quais[0];
+    }
   }
   const deste = (c) => c.mod === (tem ? propria : null);
   return procurar(fichas(nome), clubes.filter(deste)) || (tem ? procurar(fichas(nome), clubes.filter((c) => c.mod === null)) : null);

@@ -10,7 +10,7 @@
 // descarrega e a serve. As imagens descarregadas ficam em memória (até IMAGENS_MB). Uma notícia sem imagem não volta a
 // ser procurada durante meia hora, a não ser que entretanto chegue uma fonte com imagem. As últimas procuras ficam no
 // estado, com o que falhou em cada passo, para a sonda.
-import { interno } from "./declaracoes.js";
+import { interno } from "./protecao.js";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const MAX_IMG = 5 * 1024 * 1024;

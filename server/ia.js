@@ -1,7 +1,7 @@
-// Os modelos de linguagem que o site usa fora do «Neste dia» (Glossário › Declarações e as curiosidades dos jogos): o
-// Groq e o Gemini (gratuitos) e o Claude, os que tiverem chave. Experimenta-se um de cada vez, pela ordem de
-// IA_MOTORES (por omissão groq, gemini, claude). O Gemini ou o Claude sem quota (429) ficam de parte uma hora; no Groq,
-// cada modelo fica de parte o tempo que o próprio Groq indicar.
+// Os modelos de linguagem que o site usa fora do «Neste dia» (as curiosidades e os títulos pré-preparados do Preparar
+// jogo, e a tradução das notícias): o Groq e o Gemini (gratuitos) e o Claude, os que tiverem chave. Experimenta-se um de
+// cada vez, pela ordem de IA_MOTORES (por omissão groq, gemini, claude). O Gemini ou o Claude sem quota (429) ficam de
+// parte uma hora; no Groq, cada modelo fica de parte o tempo que o próprio Groq indicar.
 // O JSON vem no texto da resposta (nem todos os modelos gratuitos o dão de outra maneira), e lê-se com tolerância.
 const GROQ_API = (process.env.GROQ_API_BASE || "https://api.groq.com/openai/v1").replace(/\/$/, "");
 const GEMINI_API = process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com/v1beta";
@@ -137,7 +137,7 @@ const MSG_QUOTA = "a IA gratuita chegou ao limite de hoje; volta a tentar mais t
 // «motores» limita os motores (a tradução das notícias não usa o Claude, que é pago) e «modelosGroq» muda a ordem dos
 // modelos do Groq (cada uso gasta de preferência a quota de um modelo diferente)
 export async function pedirIA({ sistema, pedido, pesquisa = false, temperatura = 0.4, uso = "", motores: so = null, modelosGroq = null, esforco = null }) {
-  // a pausa de um motor sem quota é por lista de modelos (a do Groq para a tradução não pára as Declarações)
+  // a pausa de um motor sem quota é por lista de modelos (a do Groq para a tradução não pára os outros usos)
   const chavePausa = (m) => (m === "groq" && modelosGroq ? `groq:${modelosGroq.join(",")}` : m);
   const motores = motoresIA().filter((m) => !(pausa[chavePausa(m)] > Date.now()) && (!so || so.includes(m)));
   if (!motoresIA().length) throw Object.assign(new Error("a IA não está configurada no servidor"), { status: 503, codigo: "sem-chave", detalhe: "não há nenhuma chave de IA no servidor (GROQ_API_KEY, GEMINI_API_KEY ou ANTHROPIC_API_KEY)" });
@@ -161,30 +161,6 @@ export async function pedirIA({ sistema, pedido, pesquisa = false, temperatura =
   // para quem usa o site, a explicação em português; o erro técnico fica em «detalhe» (e no estado da IA)
   const quota = erros.some((x) => x.quota) && erros.every((x) => x.quota || /UND_ERR|fetch failed|timeout|aborted/i.test(x.texto));
   throw Object.assign(new Error(quota ? MSG_QUOTA : "a IA não respondeu agora; tenta daqui a pouco"), { status: quota ? 503 : 502, codigo: quota ? "quota" : "falhou", detalhe: `nenhum motor de IA respondeu (${erros.map((x) => x.texto).join(" · ")})` });
-}
-
-// Passar a fala de um vídeo a texto: o Whisper do Groq (gratuito, até 25 MB por ficheiro; o servidor manda só o som,
-// em mp3 mono, por isso cabem uns 40 minutos)
-export async function transcrever(audio, { nome = "audio.mp3", tipo = "audio/mpeg", lingua } = {}) {
-  if (!process.env.GROQ_API_KEY) throw Object.assign(new Error("para passar vídeos a texto o servidor precisa da chave do Groq (GROQ_API_KEY)"), { status: 503 });
-  const form = new FormData();
-  form.append("file", new Blob([audio], { type: tipo }), nome);
-  form.append("model", process.env.IA_WHISPER_MODEL || "whisper-large-v3");
-  form.append("response_format", "verbose_json");
-  if (lingua) form.append("language", lingua);
-  const t0 = Date.now();
-  const res = await fetch(`${GROQ_API}/audio/transcriptions`, {
-    method: "POST", body: form, signal: AbortSignal.timeout(5 * 60e3),
-    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-  });
-  if (!res.ok) {
-    const e = await erro("Groq (Whisper)", res);
-    registar({ uso: "transcrever", motor: "groq", erro: e.message.slice(0, 200), ms: Date.now() - t0 });
-    throw e;
-  }
-  const j = await res.json();
-  registar({ uso: "transcrever", motor: "groq", modelo: "whisper", ms: Date.now() - t0 });
-  return { texto: String(j.text || "").trim(), lingua: j.language || null, duracao: j.duration || null };
 }
 
 export const estadoIA = () => ({

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
+import { useCallback, useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { PT_CSS } from "./Portugal.jsx";
 import Distritais, { DIST_CSS, daBase } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
@@ -14,7 +14,8 @@ const srcOf = (it) => SRC[it.src] || { handle: it.src, name: it.name || it.src }
 
 /* ───────── Secções ───────── */
 // Ordem da barra, em três grupos (sep: um espaço antes): o que acontece agora (Ronda pela atualidade, ligas,
-// distritais), os clubes e as modalidades, e o resto (Mercado, Neste dia, Ferramentas). A primeira secção (id
+// distritais), os clubes e as modalidades, e o resto (Mercado, Neste dia, Preparar jogo, Antónimos/Sinónimos e
+// Glossário). A primeira secção (id
 // «destaque», o antigo Feed) chama-se «Ronda pela atualidade» e tem, por baixo do «Hoje no VAR», as colunas por país
 // que antes eram uma secção à parte; a secção «Resultados» saiu do site.
 const CATS = [
@@ -28,13 +29,15 @@ const CATS = [
   { id: "estatisticas", pt: "Estatísticas", en: "Stats", es: "Estadísticas", fr: "Statistiques", it: "Statistiche", de: "Statistiken" },
   { id: "mercado", pt: "Mercado", en: "Transfers", es: "Mercado", fr: "Transferts", it: "Mercato", de: "Transfers", hl: "merc", sep: true },
   { id: "efemerides", pt: "Neste dia", en: "On this day", es: "Tal día como hoy", fr: "Ce jour-là", it: "Accadde oggi", de: "An diesem Tag", hl: "efem" },
-  // a secção chama-se «Ferramentas» (Preparar jogo, Declarações, Antónimos/Sinónimos, Prosebot 2.0 e Glossário); o id
-  // fica «glossario» para não mudar o que já está guardado nos browsers
-  { id: "glossario", pt: "Ferramentas", en: "Tools", es: "Herramientas", fr: "Outils", it: "Strumenti", de: "Werkzeuge", hl: "glos" },
-  // não aparece na barra de secções (as notícias continuam na coluna «Portugueses pelo mundo» do Feed)
+  // as ferramentas de escrita, cada uma com o seu separador (web/src/Glossario.jsx)
+  { id: "preparar", pt: "Preparar jogo", en: "Match prep", es: "Preparar partido", fr: "Préparer un match", it: "Preparare la partita", de: "Spielvorbereitung", hl: "glos" },
+  { id: "sinonimos", pt: "Antónimos/Sinónimos", en: "Antonyms/Synonyms", es: "Antónimos/Sinónimos", fr: "Antonymes/Synonymes", it: "Contrari/Sinonimi", de: "Antonyme/Synonyme", hl: "glos" },
+  { id: "glossario", pt: "Glossário", en: "Glossary", es: "Glosario", fr: "Glossaire", it: "Glossario", de: "Glossar", hl: "glos" },
+  // não aparece na barra de secções: é só o nome da etiqueta nas notícias de portugueses lá fora
   { id: "portugueses", pt: "Portugueses pelo mundo", en: "Portuguese abroad", es: "Portugueses por el mundo", fr: "Portugais à l'étranger", it: "Portoghesi nel mondo", de: "Portugiesen im Ausland", semBarra: true },
 ];
 const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
+const FERRAMENTAS = new Set(["preparar", "sinonimos", "glossario"]);
 
 /* ───────── Colunas dos Destaques (proveniência da notícia) ───────── */
 const COLS = [
@@ -45,7 +48,6 @@ const COLS = [
   { id: "de", pt: "Alemanha", en: "Germany", es: "Alemania", fr: "Allemagne", it: "Germania", de: "Deutschland", pais: "de" },
   { id: "fr", pt: "França", en: "France", es: "Francia", fr: "France", it: "Francia", de: "Frankreich", pais: "fr" },
   { id: "mundo", pt: "Resto do Mundo", en: "Rest of the world", es: "Resto del mundo", fr: "Reste du monde", it: "Resto del mondo", de: "Rest der Welt", pais: "un" },
-  { id: "portugueses", pt: "Portugueses pelo mundo", en: "Portuguese abroad", es: "Portugueses por el mundo", fr: "Portugais à l'étranger", it: "Portoghesi nel mondo", de: "Portugiesen im Ausland", pais: "pt" },
 ];
 // país de que a notícia trata → coluna; os países que não estão aqui caem no Resto do Mundo
 const PAIS_COL = { pt: "pt", gb: "en", "gb-eng": "en", es: "es", it: "it", de: "de", fr: "fr" };
@@ -78,7 +80,7 @@ const SEM_ETIQUETA = new Set(["porto", "sporting", "benfica", "mercado", "modali
 const LISTA_CENTRADA = new Set(["porto", "sporting", "benfica", "mercado", "modalidades", "estatisticas"]);
 
 const inSection = (it, s) => {
-  if (s === "favoritos" || s === "capas" || s === "efemerides" || s === "ligas" || s === "distritais" || s === "glossario") return false;
+  if (s === "favoritos" || s === "capas" || s === "efemerides" || s === "ligas" || s === "distritais" || FERRAMENTAS.has(s)) return false;
   if (it.board) return false; // o cartão que se atualiza durante o jogo vive no quadro de resultados
   if (s === "live") return true;
   if (it.src === "resultados") return false; // as notícias dos resultados em direto não entram nas listas das secções
@@ -371,14 +373,6 @@ function ago(ts, now) {
 const agoText = (ts, now, ui) => { const a = ago(ts, now); return a ? ui.agoWord(`${a[0]} ${a[1]}`) : ui.now; };
 // um jogo sem atualizações há mais de 150 minutos deixa de contar como em curso
 const isLive = (sc, ts, now) => !sc.ft && now - ts < 150 * 60000;
-// um acontecimento de um jogo em texto simples, para as notas do Prosebot: o título e, nos golos, o marcador e o minuto
-// («Golo do Benfica! Benfica 1–0 FC Porto — Golo de Pavlidis aos 23'»); o cartão que se atualiza fica de fora
-const textoDoEvento = (it) => {
-  const t = String(it.t?.pt || "").replace(/==/g, "").trim();
-  if (!t || /^em direto:/i.test(t)) return null;
-  const golo = (it.b?.pt || []).find((x) => /^golo de /i.test(x));
-  return golo ? `${t} — ${golo.replace(/==/g, "")}` : t;
-};
 // jogo das distritais (de qualquer modalidade), do Campeonato de Portugal ou da Liga 3: vai para a secção Distritais,
 // não para o Feed
 const daBaseItem = (it) => !!it.pt && daBase({ org: it.pt.org, nivel: it.pt.nivel, compNome: it.score?.comp, mod: it.mod || "futebol" });
@@ -1377,7 +1371,7 @@ const CSS = `
 .apito .capdias{flex-wrap:wrap;margin:0 0 16px;border-radius:14px}
 /* Neste dia */
 .apito .tab.hl-efem{color:var(--accent);--tabc:var(--accent)}
-/* Glossário: destacado na barra das secções */
+/* Preparar jogo, Antónimos/Sinónimos e Glossário: destacados na barra das secções */
 .apito .tab.hl-glos{color:var(--hist);--tabc:var(--hist);font-weight:600}
 /* o Mercado com cor própria; e um espaço com uma risca entre os grupos da barra */
 .apito .tab.hl-merc{color:#e2683c;--tabc:#e2683c;background:color-mix(in srgb,#e2683c 14%,transparent)}
@@ -1978,7 +1972,6 @@ export default function App() {
   // depois as secções dos três grandes e os nomes de ligas e clubes no texto; por fim, a coluna da fonte,
   // desde que não seja a do Resto do Mundo. Sem nada disto, a notícia fica fora das colunas.
   const colOf = (it) => {
-    if (it.cats?.includes("portugueses")) return "portugueses";
     const tema = it.paisTema;
     if (tema && PAIS_COL[tema]) return PAIS_COL[tema];
     if (tema && tema !== "eu" && tema !== "un") return "mundo"; // outro país identificado
@@ -1992,6 +1985,7 @@ export default function App() {
     if (doClube.length) return "mundo"; // só clubes de outros países
     if (MUNDO_TEXTO.test(texto)) return "mundo"; // ligas e clubes de outros países no texto
     const daFonte = srcCol[it.src] || PAIS_COL[srcPais[it.src]];
+    if (daFonte === "portugueses") return "mundo"; // fontes sobre portugueses lá fora, sem dizer em que país
     if (daFonte && daFonte !== "mundo") return daFonte;
     // fonte do Resto do Mundo com país próprio (Brasil, Argentina, Turquia, Países Baixos…): a notícia é desse país
     const pf = srcPais[it.src];
@@ -2090,11 +2084,11 @@ export default function App() {
     return [...map.values()].sort((a, b) => (isLive(b.score, b.upd || b.ts, now) - isLive(a.score, a.upd || a.ts, now)) || (b.upd || b.ts) - (a.upd || a.ts));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, enabled, ligasOn, query, now]);
-  // os jogos de Portugal (nacionais e distritais) que o servidor diz estarem a decorrer: no Glossário, um destes jogos só
-  // conta como em direto assim (o último acontecimento sem «final» não chega: há jogos que acabam sem ele, adiados…)
+  // os jogos de Portugal (nacionais e distritais) que o servidor diz estarem a decorrer: em Preparar jogo, um destes
+  // jogos só conta como em direto assim (o último acontecimento sem «final» não chega: há jogos que acabam sem ele, adiados…)
   const [ptVivos, setPtVivos] = useState(null);
   useEffect(() => {
-    if (section !== "glossario") return undefined;
+    if (section !== "preparar") return undefined;
     let stop = false;
     const aDecorrer = (j) => j.estado === "direto" || j.estado === "intervalo";
     const ler = () => fetch(`${API}/api/pt/aovivo`).then((r) => r.json())
@@ -2109,34 +2103,40 @@ export default function App() {
     window.addEventListener("pt-jogo", mudou);
     return () => { stop = true; clearInterval(t); window.removeEventListener("pt-jogo", mudou); };
   }, [section]);
-  // os jogos para o «Preparar um jogo» do Glossário: só os que estão a decorrer (sem o filtro da pesquisa)
-  // os jogos para o Glossário, cada um com os acontecimentos que o VAR registou (golos e marcadores, cartões,
-  // penáltis, intervalo, final), do primeiro para o último: o Prosebot junta-os às notas da crónica
-  const jogosGlossario = useMemo(() => {
-    if (section !== "glossario") return [];
+  // Preparar jogo: os jogos por realizar nos próximos dias (/api/glossario/jogos), relidos de cinco em cinco minutos
+  const [agenda, setAgenda] = useState([]);
+  useEffect(() => {
+    if (section !== "preparar") return undefined;
+    let stop = false;
+    const ler = () => fetch(`${API}/api/glossario/jogos`).then((r) => r.json()).then((l) => { if (!stop && Array.isArray(l)) setAgenda(l); }).catch(() => {});
+    ler();
+    const t = setInterval(ler, 5 * 60000);
+    return () => { stop = true; clearInterval(t); };
+  }, [section]);
+  // os jogos do Preparar jogo (sem o filtro das ligas): os que estão a decorrer, os que acabaram nas últimas 18 horas e
+  // os que estão por realizar
+  const minutoPreparar = Math.floor(now / 60000);
+  const jogosPreparar = useMemo(() => {
+    if (section !== "preparar") return [];
     const map = new Map();
-    const evs = new Map();
     for (const it of items) {
       if (!it.score) continue;
       const k = `${it.score.comp}|${it.score.h}|${it.score.a}`;
-      if (!it.board) { if (!evs.has(k)) evs.set(k, []); evs.get(k).push(it); }
       if (map.has(k) && (map.get(k).upd || map.get(k).ts) >= (it.upd || it.ts)) continue;
       map.set(k, it);
     }
-    return [...map.entries()].map(([k, it]) => ({
-      id: k, h: it.score.h, a: it.score.a, hs: it.score.hs, as: it.score.as, comp: leagueName(it.liga) || it.score.comp,
-      mod: it.mod || "futebol", modNome: modName(it.mod || "futebol", "pt"), pais: topicOf(it) || null, paisNome: topicOf(it) ? countryName(topicOf(it), "pt") : null,
+    const nomes = (mod, pais) => ({ mod, modNome: modName(mod, "pt"), pais: pais || null, paisNome: pais ? countryName(pais, "pt") : null });
+    const comResultado = [...map.entries()].map(([k, it]) => ({
+      id: k, h: it.score.h, a: it.score.a, hs: it.score.hs, as: it.score.as, comp: leagueName(it.liga) || it.score.comp, ...nomes(it.mod || "futebol", topicOf(it)),
       vivo: it.pt?.jogo ? !!ptVivos?.has(it.pt.jogo) : isLive(it.score, it.upd || it.ts, now), ft: !!it.score.ft, ts: it.upd || it.ts,
-      eventos: [...new Set((evs.get(k) || []).sort((a, b) => a.ts - b.ts).map(textoDoEvento).filter(Boolean))],
-    }));
+    })).filter((j) => j.vivo || (j.ft && now - j.ts < 18 * 3600e3)).sort((a, b) => b.ts - a.ts).slice(0, 300);
+    const jaComecaram = new Set(comResultado.map((j) => `${j.h}|${j.a}|${j.mod}`));
+    const porJogar = agenda.filter((j) => (j.semHora || j.inicio > now - 15 * 60000) && !jaComecaram.has(`${j.h}|${j.a}|${j.mod}`))
+      .map((j) => ({ ...j, hs: null, as: null, vivo: false, ft: false, ts: j.inicio, ...nomes(j.mod || "futebol", j.pais) }));
+    return [...comResultado, ...porJogar];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, section, now, ptVivos]);
-  const jogosGlos = useMemo(() => jogosGlossario.filter((j) => j.vivo).sort((a, b) => b.ts - a.ts).slice(0, 80), [jogosGlossario]);
-  // Prosebot: primeiro os que acabaram nas últimas 18 horas (a crónica escreve-se no fim), depois os que estão a decorrer
-  const jogosProse = useMemo(() => jogosGlossario.filter((j) => j.vivo || (j.ft && now - j.ts < 18 * 3600e3))
-    .sort((a, b) => (b.ft - a.ft) || b.ts - a.ts).slice(0, 150),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [jogosGlossario]);
+  }, [items, section, minutoPreparar, ptVivos, agenda]);
+  const abrirGlossario = useCallback(() => { setSection("glossario"); window.scrollTo({ top: 0, behavior: "smooth" }); }, []);
 
   // todos os jogos, sem o filtro de ligas, de fontes ou de pesquisa: servem para ligar cada vídeo ao seu jogo,
   // para o cartão do Feed ter sempre o resultado e o canal mesmo quando a liga está desligada nos Resultados
@@ -2859,8 +2859,8 @@ export default function App() {
               })()
             ) : section === "distritais" ? (
               <Distritais API={API} now={now} query={query} />
-            ) : section === "glossario" ? (
-              <Suspense fallback={<p className="empty">A abrir as ferramentas…</p>}><Glossario API={API} query={query} jogos={jogosGlos} jogosProse={jogosProse} /></Suspense>
+            ) : FERRAMENTAS.has(section) ? (
+              <Suspense fallback={<p className="empty">A abrir…</p>}><Glossario API={API} query={query} modo={section} jogos={jogosPreparar} abrirGlossario={abrirGlossario} /></Suspense>
             ) : section === "efemerides" ? (
               <EfemeridesView dados={efem} lang={lang} theme={theme} query={query} />
             ) : visible.length === 0 ? (

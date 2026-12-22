@@ -1,19 +1,21 @@
-// Secção «Ferramentas» (o id continua «glossario»), em cinco partes: Preparar jogo, Declarações, Antónimos/Sinónimos,
-// Prosebot 2.0 e Glossário. O Glossário: expressões e vocabulário por modalidade (futebol, futsal, hóquei em patins, basquetebol, andebol, voleibol), alcunhas
-// e cidades dos clubes, sinónimos das competições e dos países, citações e ideias, e uma pesquisa de sinónimos e antónimos.
-// «Preparar um jogo»: escolhe-se um jogo (dos que estão em direto, que o App passa em «jogos», arrumados por modalidade, país e
-// competição) ou escrevem-se as equipas, e o glossário destaca as palavras que fazem sentido e sugere títulos para o
-// jogo; cada palavra pode ir para «a minha lista».
-// A pesquisa procura primeiro no próprio glossário (web/src/glossario) e, quando é preciso, na internet
-// (/api/glossario/palavra: sinonimos.com.br e antonimos.com.br, e o Wikcionário). Os dados só se carregam ao abrir a secção.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+// As ferramentas de escrita, cada uma com o seu separador na barra do site (o App diz qual em «modo»):
+// - Preparar jogo: escolhe-se um jogo (dos que estão em direto, por jogar ou acabados, que o App passa em «jogos») ou
+//   escrevem-se as equipas, e aparecem as palavras que fazem sentido para ele e as curiosidades. Enquanto o jogo não
+//   acaba há títulos pré-preparados para cada desfecho (vitória de uma, empate, vitória da outra); quando acaba, as
+//   sugestões de títulos para o resultado que houve. Cada palavra pode ir para «a minha lista».
+// - Antónimos/Sinónimos: a pesquisa procura primeiro no próprio glossário (web/src/glossario) e, quando é preciso, na
+//   internet (/api/glossario/palavra: sinonimos.com.br e antonimos.com.br, e o Wikcionário).
+// - Glossário: expressões e vocabulário por modalidade, alcunhas e cidades dos clubes, sinónimos das competições e dos
+//   países, citações e ideias, e as palavras acrescentadas por cada um.
+// Os dados só se carregam ao abrir uma destas secções.
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { MODS } from "./glossario/termos.js";
 import { norm, lista, unicos, indice, procurarLocal } from "./glossario/pesquisa.js";
 import { lerMeus, gravarMeus, juntar, acrescentar, apagar, fundir, contar, limpar } from "./glossario/meus.js";
-import { fichaDoJogo, nomesParaEscolher } from "./glossario/jogo.js";
+import { fichaDoJogo, modDoGlossario, nomesParaEscolher } from "./glossario/jogo.js";
 import { titulosDoJogo } from "./glossario/titulos.js";
-import Declaracoes, { DECL_CSS } from "./Declaracoes.jsx";
-import Prosebot, { PROSE_CSS } from "./Prosebot.jsx";
+import { cenariosDoJogo, titulosDaEpoca } from "./glossario/cenarios.js";
+import { epocasDoJogo } from "./glossario/epocas.js";
 
 const bandeira = (code) => `https://cdn.jsdelivr.net/gh/lipis/flag-icons@7.2.3/flags/4x3/${code}.svg`;
 
@@ -108,26 +110,50 @@ const MODS_MAO = [
   { id: "hoquei_gelo", nome: "Hóquei no gelo" }, { id: "futebol_americano", nome: "Futebol americano" },
 ];
 const NOME_MOD = Object.fromEntries(MODS_MAO.map((m) => [m.id, m.nome]));
-const mesmoJogo = (a, b) => !!a && !!b && a.h === b.h && a.a === b.a && (a.comp || "") === (b.comp || "");
+const mesmoJogo = (a, b) => !!a && !!b && a.h === b.h && a.a === b.a && modDoGlossario(a.mod) === modDoGlossario(b.mod);
 // conta e ordena: os que têm mais jogos primeiro (o futebol à frente das outras modalidades)
 const contar_ = (lst, k) => [...lst.reduce((m, j) => m.set(k(j), (m.get(k(j)) || 0) + 1), new Map())];
 
-// «Preparar um jogo»: escolher um jogo (arrumados por modalidade, país e competição) ou escrever as equipas e a prova
-function PrepararJogo({ jogos, jogo, setJogo, dados }) {
+// os estados de um jogo na lista
+const ESTADOS = [
+  { id: "vivo", nome: "Em direto", e: (j) => j.vivo },
+  { id: "porjogar", nome: "Por jogar", e: (j) => !j.vivo && !j.ft },
+  { id: "fim", nome: "Terminados", e: (j) => !j.vivo && j.ft },
+];
+const quandoE = (j) => (j.inicio ? new Date(j.inicio).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "numeric", ...(j.semHora ? {} : { hour: "2-digit", minute: "2-digit" }) }).replace(".", "") : "");
+const POR_VEZ = 90; // jogos mostrados de cada vez
+
+// escolher um jogo (em direto, por jogar ou terminado; arrumados por modalidade, país e competição) ou escrever as
+// equipas e a prova
+function PrepararJogo({ jogos, jogo, setJogo, dados, query }) {
   const [aMao, setAMao] = useState(false);
-  const [forma, setForma] = useState({ h: "", a: "", comp: "", mod: "futebol", res: "" });
+  const [forma, setForma] = useState({ h: "", a: "", comp: "", mod: "futebol", res: "", dia: "" });
+  const [pedido, setPedido] = useState(null); // o estado escolhido (sem escolha, o primeiro que tiver jogos)
+  const [filtro, setFiltro] = useState("");
+  const [quantos, setQuantos] = useState(POR_VEZ);
   const [desp, setDesp] = useState(() => ler("glos-desp", "todos"));
   const [paisF, setPaisF] = useState("todos");
   useEffect(() => { gravar("glos-desp", desp); }, [desp]);
   const nomes = useMemo(() => nomesParaEscolher(dados), [dados]);
   const modNome = (j) => j.modNome || NOME_MOD[j.mod] || "Futebol";
-  const desportos = useMemo(() => contar_(jogos, modNome)
-    .sort((a, b) => (b[0] === "Futebol") - (a[0] === "Futebol") || b[1] - a[1] || a[0].localeCompare(b[0], "pt")), [jogos]);
-  const daMod = jogos.filter((j) => desp === "todos" || modNome(j) === desp);
+  const palavras = norm(`${query} ${filtro}`).split(/\s+/).filter(Boolean);
+  const procurados = useMemo(() => (palavras.length ? jogos.filter((j) => { const t = norm(`${j.h} ${j.a} ${j.comp || ""}`); return palavras.every((p) => t.includes(p)); }) : jogos), [jogos, palavras.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contagem = Object.fromEntries(ESTADOS.map((e) => [e.id, procurados.filter(e.e).length]));
+  const estado = pedido && contagem[pedido] ? pedido : ESTADOS.find((e) => contagem[e.id])?.id || pedido || "vivo";
+  const base = useMemo(() => procurados.filter(ESTADOS.find((e) => e.id === estado).e), [procurados, estado]);
+  const desportos = useMemo(() => contar_(base, modNome)
+    .sort((a, b) => (b[0] === "Futebol") - (a[0] === "Futebol") || b[1] - a[1] || a[0].localeCompare(b[0], "pt")), [base]);
+  // um filtro guardado que não tem jogos neste estado não esconde a lista
+  const despA = desportos.some(([d]) => d === desp) ? desp : "todos";
+  const daMod = useMemo(() => base.filter((j) => despA === "todos" || modNome(j) === despA), [base, despA]);
   const paises = useMemo(() => contar_(daMod.filter((j) => j.paisNome), (j) => `${j.pais}|${j.paisNome}`)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt")), [daMod]);
-  const visiveis = daMod.filter((j) => paisF === "todos" || `${j.pais}|${j.paisNome}` === paisF);
-  // modalidade → competição (com o país): os grupos pela ordem dos desportos e, dentro de cada um, pelo país
+  const paisA = paises.some(([p]) => p === paisF) ? paisF : "todos";
+  const todosV = useMemo(() => daMod.filter((j) => paisA === "todos" || `${j.pais}|${j.paisNome}` === paisA), [daMod, paisA]);
+  const visiveis = useMemo(() => todosV.slice(0, quantos), [todosV, quantos]);
+  useEffect(() => { setQuantos(POR_VEZ); }, [estado, despA, paisA, filtro, query]);
+  // modalidade → competição (com o país): os grupos pela ordem dos desportos e, dentro de cada um, pelo país (as
+  // distritais no fim)
   const grupos = useMemo(() => {
     const out = [];
     for (const [d] of desportos) {
@@ -136,42 +162,42 @@ function PrepararJogo({ jogos, jogo, setJogo, dados }) {
       const comps = new Map();
       for (const j of destes) {
         const k = `${j.paisNome || ""}|${j.comp || ""}`;
-        if (!comps.has(k)) comps.set(k, { comp: j.comp || "Outros jogos", pais: j.pais, paisNome: j.paisNome, jogos: [] });
+        if (!comps.has(k)) comps.set(k, { comp: j.comp || "Outros jogos", pais: j.pais, paisNome: j.paisNome, distrital: !!j.distrital, jogos: [] });
         comps.get(k).jogos.push(j);
       }
-      out.push({ d, comps: [...comps.values()].sort((a, b) => (b.jogos.some((j) => j.vivo) - a.jogos.some((j) => j.vivo)) || (a.paisNome || "~").localeCompare(b.paisNome || "~", "pt") || a.comp.localeCompare(b.comp, "pt")) });
+      out.push({ d, comps: [...comps.values()].sort((a, b) => a.distrital - b.distrital || (a.paisNome || "~").localeCompare(b.paisNome || "~", "pt") || a.comp.localeCompare(b.comp, "pt")) });
     }
     return out;
   }, [desportos, visiveis]);
-  useEffect(() => { if (desp !== "todos" && jogos.length && !desportos.some(([d]) => d === desp)) setDesp("todos"); }, [desportos, desp, jogos.length]);
-  useEffect(() => { if (paisF !== "todos" && !paises.some(([p]) => p === paisF)) setPaisF("todos"); }, [paises, paisF]);
-  const escolher = (j) => setJogo(mesmoJogo(j, jogo) ? null : { h: j.h, a: j.a, comp: j.comp, mod: j.mod, modNome: j.modNome, paisNome: j.paisNome, hs: j.hs, as: j.as, vivo: j.vivo, ft: j.ft });
+  const escolher = (j) => setJogo(mesmoJogo(j, jogo) ? null : { h: j.h, a: j.a, comp: j.comp, mod: j.mod, modNome: j.modNome, paisNome: j.paisNome, hs: j.hs, as: j.as, vivo: j.vivo, ft: j.ft, inicio: j.inicio || null, semHora: !!j.semHora, em: Date.now() });
   const preparar = (e) => {
     e.preventDefault();
-    if (!forma.h && !forma.a) return;
+    if (!forma.h || !forma.a) return;
     const r = String(forma.res).match(/^\s*(\d{1,3})\s*[-–x:]\s*(\d{1,3})\s*$/i);
-    setJogo({ h: forma.h, a: forma.a, comp: forma.comp, mod: forma.mod, modNome: NOME_MOD[forma.mod], hs: r ? Number(r[1]) : null, as: r ? Number(r[2]) : null, vivo: false, ft: !!r });
+    const inicio = forma.dia ? Date.parse(`${forma.dia}T15:00:00Z`) || null : null;
+    setJogo({ h: forma.h.trim(), a: forma.a.trim(), comp: forma.comp.trim(), mod: forma.mod, modNome: NOME_MOD[forma.mod], hs: r ? Number(r[1]) : null, as: r ? Number(r[2]) : null, vivo: false, ft: !!r, inicio, semHora: true, em: Date.now() });
   };
   return (
-    <section className="gjogo" aria-label="Preparar um jogo">
-      <div className="gjogo-cab">
-        <h2 className="gh2">Preparar um jogo</h2>
-        <p className="muted">Escolhe um jogo: o glossário destaca as palavras que fazem sentido para ele e sugere títulos.</p>
-      </div>
-      {jogos.length > 0 ? (
+    <section className="gjogo" aria-label="Escolher o jogo">
+      <p className="muted gjogo-cab">Escolhe um jogo. Antes do fim tens títulos já prontos para cada desfecho; quando acaba, sugestões para o resultado que houve.</p>
+      {jogos.length > 0 && (
         <>
+          <div className="seg gfiltro" role="group" aria-label="Estado do jogo">
+            {ESTADOS.map((e) => <button key={e.id} aria-pressed={estado === e.id} disabled={!contagem[e.id]} onClick={() => setPedido(e.id)}>{e.id === "vivo" && contagem.vivo > 0 && <i className="gpulso" />}{e.nome} <span className="gn">{contagem[e.id]}</span></button>)}
+          </div>
+          {jogos.length > 12 && <p className="gprocura"><input value={filtro} onChange={(e) => setFiltro(e.target.value)} placeholder="Procurar equipa ou competição" aria-label="Procurar equipa ou competição" /></p>}
           {desportos.length > 1 && (
             <div className="seg gfiltro" role="group" aria-label="Modalidade">
-              <button aria-pressed={desp === "todos"} onClick={() => setDesp("todos")}>Todas <span className="gn">{jogos.length}</span></button>
-              {desportos.map(([d, n]) => <button key={d} aria-pressed={desp === d} onClick={() => setDesp(d)}>{d} <span className="gn">{n}</span></button>)}
+              <button aria-pressed={despA === "todos"} onClick={() => setDesp("todos")}>Todas <span className="gn">{base.length}</span></button>
+              {desportos.map(([d, n]) => <button key={d} aria-pressed={despA === d} onClick={() => setDesp(d)}>{d} <span className="gn">{n}</span></button>)}
             </div>
           )}
           {paises.length > 1 && (
             <div className="seg gfiltro" role="group" aria-label="País">
-              <button aria-pressed={paisF === "todos"} onClick={() => setPaisF("todos")}>Todos os países</button>
+              <button aria-pressed={paisA === "todos"} onClick={() => setPaisF("todos")}>Todos os países</button>
               {paises.map(([k, n]) => {
                 const [code, nome] = k.split("|");
-                return <button key={k} aria-pressed={paisF === k} onClick={() => setPaisF(k)}>{code && <img className="flag" src={bandeira(code)} alt="" width="16" height="12" loading="lazy" />} {nome} <span className="gn">{n}</span></button>;
+                return <button key={k} aria-pressed={paisA === k} onClick={() => setPaisF(k)}>{code && <img className="flag" src={bandeira(code)} alt="" width="16" height="12" loading="lazy" />} {nome} <span className="gn">{n}</span></button>;
               })}
             </div>
           )}
@@ -189,7 +215,8 @@ function PrepararJogo({ jogos, jogo, setJogo, dados }) {
                       {c.jogos.map((j) => (
                         <button key={j.id} className={`gjg${j.vivo ? " vivo" : ""}`} aria-pressed={mesmoJogo(j, jogo)} onClick={() => escolher(j)}>
                           {j.vivo && <i className="gpulso" aria-label="em direto" />}
-                          <b>{j.h}</b> <span translate="no">{j.hs ?? ""}{j.hs != null ? "–" : "x"}{j.as ?? ""}</span> <b>{j.a}</b>
+                          <b>{j.h}</b> <span translate="no">{j.hs != null ? `${j.hs}–${j.as}` : "x"}</span> <b>{j.a}</b>
+                          {!j.vivo && !j.ft && j.inicio && <span className="gquando">{quandoE(j)}</span>}
                         </button>
                       ))}
                     </div>
@@ -198,8 +225,11 @@ function PrepararJogo({ jogos, jogo, setJogo, dados }) {
               </div>
             ))}
           </div>
+          {!base.length && <p className="muted gsem">Nenhum jogo com essa pesquisa: escolhe à mão.</p>}
+          {todosV.length > quantos && <p className="gsem"><button className="textbtn" onClick={() => setQuantos((n) => n + POR_VEZ)}>Ver mais jogos ({todosV.length - quantos})</button></p>}
         </>
-      ) : <p className="muted gsem">Não há jogos em direto agora: escolhe à mão.</p>}
+      )}
+      {!jogos.length && <p className="muted gsem">A lista de jogos ainda está vazia: escolhe à mão.</p>}
       <div className="gjogo-acoes">
         <button className="textbtn" onClick={() => setAMao((v) => !v)} aria-expanded={aMao}>{aMao ? "Fechar" : "Escolher à mão"}</button>
         {jogo && <button className="textbtn" onClick={() => setJogo(null)}>Limpar o jogo</button>}
@@ -208,10 +238,11 @@ function PrepararJogo({ jogos, jogo, setJogo, dados }) {
         <form className="gform gmao" onSubmit={preparar}>
           <datalist id="glos-equipas">{nomes.equipas.map((n) => <option key={n} value={n} />)}</datalist>
           <datalist id="glos-provas">{nomes.provas.map((n) => <option key={n} value={n} />)}</datalist>
-          <input list="glos-equipas" value={forma.h} onChange={(e) => setForma({ ...forma, h: e.target.value })} placeholder="Equipa da casa (ex.: Milan)" aria-label="Equipa da casa" />
-          <input list="glos-equipas" value={forma.a} onChange={(e) => setForma({ ...forma, a: e.target.value })} placeholder="Equipa de fora (ex.: Juventus)" aria-label="Equipa de fora" />
+          <input list="glos-equipas" value={forma.h} onChange={(e) => setForma({ ...forma, h: e.target.value })} placeholder="Equipa da casa (ex.: Milan)" aria-label="Equipa da casa" required />
+          <input list="glos-equipas" value={forma.a} onChange={(e) => setForma({ ...forma, a: e.target.value })} placeholder="Equipa de fora (ex.: Juventus)" aria-label="Equipa de fora" required />
           <input list="glos-provas" value={forma.comp} onChange={(e) => setForma({ ...forma, comp: e.target.value })} placeholder="Competição (ex.: Serie A)" aria-label="Competição" />
-          <input className="gres-in" value={forma.res} onChange={(e) => setForma({ ...forma, res: e.target.value })} placeholder="Resultado (ex.: 2-1)" aria-label="Resultado (opcional)" inputMode="numeric" maxLength={9} />
+          <label className="gdia">Dia do jogo <input type="date" value={forma.dia} onChange={(e) => setForma({ ...forma, dia: e.target.value })} /></label>
+          <input className="gres-in" value={forma.res} onChange={(e) => setForma({ ...forma, res: e.target.value })} placeholder="Resultado, se já acabou" aria-label="Resultado final (se já acabou)" inputMode="numeric" maxLength={9} />
           <select value={forma.mod} onChange={(e) => setForma({ ...forma, mod: e.target.value })} aria-label="Modalidade">
             {MODS_MAO.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
           </select>
@@ -222,25 +253,112 @@ function PrepararJogo({ jogos, jogo, setJogo, dados }) {
   );
 }
 
-// as sugestões de títulos para o jogo escolhido (cada uma copia-se com um toque)
+// uma lista de títulos: cada um com o que o inspirou (quando se sabe) e o botão de copiar
+function ListaTitulos({ titulos }) {
+  const [copiado, setCopiado] = useState(null);
+  const copiar = (t) => navigator.clipboard?.writeText(t).then(() => { setCopiado(t); setTimeout(() => setCopiado(null), 1500); }).catch(() => {});
+  return (
+    <ul className="gtitulos">
+      {titulos.map((x) => (
+        <li key={x.t}>
+          <span className="gtit">{x.t}{x.nome && " "}{x.nome && <span className={`gtag${x.tag === "ia" ? " ia" : ""}`} title={x.porque || undefined}>{x.tag === "ia" ? `IA · ${x.nome}` : x.nome}</span>}</span>
+          <button className="textbtn" onClick={() => copiar(x.t)}>{copiado === x.t ? "Copiado" : "Copiar"}</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// depois do jogo: as sugestões de títulos para o resultado que houve (primeiro as da época do ano)
 function Titulos({ ficha, jogo }) {
   const [volta, setVolta] = useState(0);
-  const titulos = useMemo(() => titulosDoJogo(ficha, jogo, volta), [ficha, jogo, volta]);
-  const [copiado, setCopiado] = useState(null);
+  const titulos = useMemo(() => [...titulosDaEpoca(ficha, jogo, { volta }), ...titulosDoJogo(ficha, jogo, volta).map((t) => ({ t }))], [ficha, jogo, volta]);
   if (!titulos.length) return null;
-  const copiar = (t) => navigator.clipboard?.writeText(t).then(() => { setCopiado(t); setTimeout(() => setCopiado(null), 1500); }).catch(() => {});
-  const estado = jogo.hs == null ? "antes do jogo" : jogo.vivo ? "durante o jogo" : "depois do jogo";
   return (
     <div className="gfcard gflarga gtits">
-      <p className="gmod gtitcab">Sugestões de títulos ({estado}) <button className="textbtn" onClick={() => setVolta((x) => x + 1)}>Outras ideias</button></p>
-      <ul className="gtitulos">
-        {titulos.map((t) => (
-          <li key={t}>
-            <span className="gtit">{t}</span>
-            <button className="textbtn" onClick={() => copiar(t)}>{copiado === t ? "Copiado" : "Copiar"}</button>
-          </li>
+      <p className="gmod gtitcab">Sugestões de títulos ({jogo.hs}–{jogo.as}) <button className="textbtn" onClick={() => setVolta((x) => x + 1)}>Outras ideias</button></p>
+      <ListaTitulos titulos={titulos} />
+    </div>
+  );
+}
+
+// antes do fim do jogo: os títulos pré-preparados para cada desfecho. Os do site aparecem logo e melhoram quando chegam
+// a forma, a classificação e as notícias (/api/glossario/cenarios); os da IA juntam-se depois, se houver quota. A IA só
+// se pede com o jogo escolhido há mais de um segundo, para não gastar a quota de quem está só a passar pelos jogos
+function Cenarios({ API, ficha, jogo }) {
+  const [volta, setVolta] = useState(0);
+  const [info, setInfo] = useState(null);
+  const [ia, setIa] = useState(null); // { estado: "a escrever" | "ok" | "erro", cenarios, erro }
+  const [voltaIA, setVoltaIA] = useState(0);
+  const base = new URLSearchParams({ h: jogo.h || "", a: jogo.a || "", comp: jogo.comp || "", mod: jogo.mod || "", pais: jogo.paisNome || "", ...(jogo.inicio ? { inicio: String(jogo.inicio) } : {}) }).toString();
+  const pedir = (mais = "") => fetch(`${API}/api/glossario/cenarios?${base}${mais}`).then((r) => r.json().then((d) => (r.ok ? d : Promise.reject(new Error(d.erro || r.status)))));
+  useEffect(() => {
+    let vivo = true;
+    setInfo(null);
+    setVolta(0);
+    setVoltaIA(0);
+    pedir().then((d) => { if (vivo) setInfo(d); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let vivo = true;
+    setIa({ estado: "a escrever" });
+    const t = setTimeout(() => pedir(`&ia=1&volta=${voltaIA}`)
+      .then((d) => { if (vivo) setIa(d.ia ? { estado: "ok", cenarios: d.ia.cenarios } : { estado: "erro", erro: d.iaErro }); })
+      .catch(() => { if (vivo) setIa({ estado: "erro", erro: "A IA não respondeu agora: ficam os títulos do VAR, que não dependem dela." }); }), voltaIA ? 0 : 1200);
+    return () => { vivo = false; clearTimeout(t); };
+  }, [base, voltaIA]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const contexto = useMemo(() => ({ ...(info?.contexto || {}), noticias: info?.noticias || {} }), [info]);
+  const cenarios = useMemo(() => cenariosDoJogo(ficha, jogo, contexto, { volta }), [ficha, jogo, contexto, volta]);
+  const epocas = useMemo(() => epocasDoJogo(jogo.inicio || Date.now(), ficha.paises.map((p) => p.n)).map((e) => e.nome), [jogo.inicio, ficha]);
+  if (!cenarios.length) return null;
+  const { tabela, forma } = contexto;
+  const estado = (lado, nome) => {
+    const f = forma?.[lado] || [], t = tabela?.[lado];
+    return (f.length > 0 || t) && <span key={lado}><b>{nome}</b>{t && ` ${t.pos}.º${t.pts != null ? ` (${t.pts} pts)` : ""}`}{f.length > 0 && <> <span className="gforma" title="Últimos jogos, do mais recente para o mais antigo">{f.map((x, i) => <i key={i} className={`f${x}`}>{x}</i>)}</span></>}</span>;
+  };
+  const noticias = [...(info?.noticias?.casa || []), ...(info?.noticias?.fora || [])].filter((n, i, l) => l.findIndex((m) => m.t === n.t) === i);
+  return (
+    <div className="gfcard gflarga gtits gcens">
+      <p className="gmod gtitcab">Títulos pré-preparados
+        <span>
+          <button className="textbtn" onClick={() => setVolta((x) => x + 1)}>Outras ideias</button>
+          {ia?.estado === "ok" && voltaIA < 6 && <button className="textbtn" onClick={() => setVoltaIA((x) => x + 1)}>Novas ideias da IA</button>}
+        </span>
+      </p>
+      <p className="gbases">
+        {epocas.length > 0 && <span>🗓 <b>{epocas.join(" · ")}</b></span>}
+        {estado("casa", cenarios[0].lados[0].nome)}
+        {estado("fora", cenarios[0].lados[1].nome)}
+      </p>
+      <div className="gcols">
+        {cenarios.map((c) => (
+          <section key={c.id} className={`gcol gcol-${c.id}`} aria-label={c.nome}>
+            <h3>{c.nome}</h3>
+            {c.lados.map((l) => {
+              const daIA = ia?.cenarios?.[c.id]?.[l.id] || [];
+              const vistos = new Set(l.titulos.map((t) => t.t));
+              const titulos = [...l.titulos, ...daIA.filter((t) => !vistos.has(t.t))];
+              return titulos.length > 0 && (
+                <div key={l.id} className="glado">
+                  <p className="glado-t">{l.nome}{l.id !== "geral" && c.id !== "empate" && <span className="muted"> · {l.papel}</span>}</p>
+                  <ListaTitulos titulos={titulos} />
+                </div>
+              );
+            })}
+          </section>
         ))}
-      </ul>
+      </div>
+      {ia?.estado === "a escrever" && <p className="muted gcurest" role="status">A IA está a escrever mais títulos com as notícias do momento…</p>}
+      {ia?.estado === "erro" && <p className="muted gcurest">{ia.erro}</p>}
+      {ia?.estado === "ok" && <p className="muted gcurest">Os títulos marcados com «IA» foram escritos por um modelo de linguagem: confirma antes de publicar.</p>}
+      {noticias.length > 0 && (
+        <details className="gnots">
+          <summary>Notícias tidas em conta ({noticias.length})</summary>
+          <ul>{noticias.map((n) => <li key={n.t}>{n.url ? <a href={n.url} target="_blank" rel="noreferrer">{n.t}</a> : n.t}</li>)}</ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -329,7 +447,7 @@ function FichaDoJogo({ API, ficha, jogo, minha, alternar, termos, ideias }) {
   return (
     <section className="gficha" aria-label="Palavras para este jogo">
       <div className="gfcards">
-        <Titulos ficha={ficha} jogo={jogo} />
+        {jogo.ft ? <Titulos ficha={ficha} jogo={jogo} /> : <Cenarios API={API} ficha={ficha} jogo={jogo} />}
         <Curiosidades API={API} jogo={jogo} ficha={ficha} ideias={ideias} />
         {lado(ficha.casa, "Casa · visitado")}
         {lado(ficha.fora, "Fora · visitante")}
@@ -511,24 +629,16 @@ function MinhasPalavras({ meus, setMeus }) {
   );
 }
 
-// as três partes do Glossário
-const MODOS = [
-  { id: "preparar", nome: "Preparar jogo" },
-  { id: "declaracoes", nome: "Declarações" },
-  { id: "sinonimos", nome: "Antónimos/Sinónimos" },
-  { id: "prosebot", nome: "Prosebot 2.0" },
-  { id: "glossario", nome: "Glossário" },
-];
+// um jogo que ficou guardado como «em direto» e já não pode estar (o browser esteve fechado) não volta a abrir
+const lerJogo = () => { const j = lerJson("glos-jogo", null); return j?.vivo && Date.now() - (j.em || 0) > 5 * 3600e3 ? null : j; };
 
-// «jogos»: os que estão a decorrer (Preparar jogo); «jogosProse»: também os que acabaram há pouco, com os acontecimentos
-// que o VAR registou (Prosebot)
-export default function Glossario({ API = "", query = "", jogos = [], jogosProse = [] }) {
-  const [modo, setModo] = useState(() => { const m = ler("glos-modo", "preparar"); return MODOS.some((x) => x.id === m) ? m : "preparar"; });
-  useEffect(() => { gravar("glos-modo", modo); }, [modo]);
+// «modo»: preparar, sinonimos ou glossario; «jogos»: os que estão a decorrer, os por jogar e os que acabaram há pouco;
+// «abrirGlossario()»: muda para a secção Glossário
+function Glossario({ API = "", query = "", modo = "glossario", jogos = [], abrirGlossario = () => {} }) {
   const [aba, setAba] = useState(() => ler("glos-aba", "expressoes"));
   const [mod, setMod] = useState(() => ler("glos-mod", "todas"));
   const [pais, setPais] = useState(() => ler("glos-pais", "pt"));
-  const [jogo, setJogo] = useState(() => lerJson("glos-jogo", null));
+  const [jogo, setJogo] = useState(lerJogo);
   const [minha, setMinha] = useState(() => lerJson("glos-lista", []));
   const [copiado, setCopiado] = useState(false);
   // as palavras acrescentadas pela pessoa juntam-se ao glossário (e ficam guardadas no browser)
@@ -552,7 +662,7 @@ export default function Glossario({ API = "", query = "", jogos = [], jogosProse
   // o jogo escolhido (com o resultado do momento, se ainda está nos resultados) e o que se destaca em cada parte do glossário
   const jogoAtual = useMemo(() => {
     const j = jogo && jogos.find((x) => mesmoJogo(x, jogo));
-    return j ? { ...jogo, hs: j.hs, as: j.as, vivo: j.vivo, ft: j.ft, modNome: j.modNome, paisNome: j.paisNome } : jogo;
+    return j ? { ...jogo, hs: j.hs, as: j.as, vivo: j.vivo, ft: j.ft, modNome: j.modNome, paisNome: j.paisNome, inicio: j.inicio || jogo.inicio || null } : jogo;
   }, [jogo, jogos]);
   const ficha = useMemo(() => (jogoAtual ? fichaDoJogo(jogoAtual, dados) : null), [jogoAtual, dados]);
   const dest = useMemo(() => ({
@@ -588,17 +698,12 @@ export default function Glossario({ API = "", query = "", jogos = [], jogosProse
   return (
     <MinhasCtx.Provider value={dados.minhas}>
     <div className="glos">
-      <style>{GLOS_CSS + DECL_CSS + PROSE_CSS}</style>
-      <div className="seg gmodos" aria-label="Ferramentas">
-        {MODOS.map((m) => <button key={m.id} aria-pressed={modo === m.id} onClick={() => setModo(m.id)}>{m.nome}</button>)}
-      </div>
-      {modo === "declaracoes" && <Declaracoes API={API} />}
-      {modo === "prosebot" && <Prosebot API={API} jogos={jogosProse} jogoEscolhido={jogoAtual} dados={dados} />}
+      <style>{GLOS_CSS}</style>
       {modo === "sinonimos" && <Pesquisa API={API} grupos={grupos} />}
-      {modo === "preparar" && <PrepararJogo jogos={jogos} jogo={jogo} setJogo={setJogo} dados={dados} />}
+      {modo === "preparar" && <PrepararJogo jogos={jogos} jogo={jogo} setJogo={setJogo} dados={dados} query={query} />}
       {modo === "preparar" && ficha && <FichaDoJogo API={API} ficha={ficha} jogo={jogoAtual} minha={minha} alternar={alternar} termos={TERMOS} ideias={IDEIAS} />}
       {modo === "preparar" && minha.length > 0 && (
-        <p className="muted gminha-resumo">{minha.length === 1 ? "Uma palavra" : `${minha.length} palavras`} na minha lista · <button className="textbtn" onClick={() => setModo("glossario")}>Ver no Glossário</button></p>
+        <p className="muted gminha-resumo">{minha.length === 1 ? "Uma palavra" : `${minha.length} palavras`} na minha lista · <button className="textbtn" onClick={abrirGlossario}>Ver no Glossário</button></p>
       )}
       {modo === "glossario" && minha.length > 0 && (
         <section className="gminha" aria-label="A minha lista">
@@ -732,11 +837,10 @@ export default function Glossario({ API = "", query = "", jogos = [], jogosProse
   );
 }
 
+export default memo(Glossario);
+
 const GLOS_CSS = `
 .apito .glos{max-width:1200px;margin:0 auto;padding-bottom:40px}
-.apito .glos .gmodos{display:flex;width:fit-content;max-width:100%;margin:0 auto 16px;justify-content:center;flex-wrap:wrap;gap:4px;border:0;background:none}
-.apito .glos .gmodos button{font-weight:600;font-size:14.5px;padding:7px 16px;border:1px solid var(--hist);color:var(--hist);background:var(--raise);border-radius:999px}
-.apito .glos .gmodos button[aria-pressed="true"]{background:var(--hist);color:#fff}
 .apito .gcurios{border-color:var(--hist)}
 .apito .gcurlista{list-style:none;margin:6px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:4px 18px;font-size:14px}
 .apito .gcurlista li{padding:5px 0;border-bottom:1px solid var(--line);line-height:1.4}
@@ -748,9 +852,13 @@ const GLOS_CSS = `
 .apito .gbusca,.apito .gjogo,.apito .gminha{border:1px solid var(--line);border-left:4px solid var(--hist);border-radius:10px;background:var(--raise);padding:12px 14px;margin:0 0 16px}
 .apito .gjogo{border-left-color:var(--hist)}
 .apito .gminha{border-left-color:var(--ink)}
-.apito .gjogo-cab{text-align:center}
-.apito .gjogo-cab .gh2{justify-content:center;margin:0 0 2px}
-.apito .gjogo-cab p{margin:0 0 10px;font-size:13px}
+.apito .gjogo-cab{text-align:center;margin:0 0 10px;font-size:13px}
+.apito .glos .gfiltro button:disabled{opacity:.45;cursor:default}
+.apito .gprocura{margin:0 auto 8px;max-width:360px}
+.apito .gprocura input{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 14px}
+.apito .gquando{font-size:11.5px;color:var(--muted);margin-left:2px;white-space:nowrap}
+.apito .gdia{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.apito .gmao .gdia input{flex:none;width:auto;font-size:14px;padding:5px 10px}
 .apito .gjogos{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
 .apito .gjg{font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);display:inline-flex;align-items:center;gap:4px}
 .apito .gjg[aria-pressed="true"]{border-color:var(--hist);box-shadow:0 0 0 1px var(--hist)}
@@ -770,7 +878,26 @@ const GLOS_CSS = `
 .apito .gtitulos li{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line)}
 .apito .gtit{font-family:var(--display);font-weight:600;font-size:15px;line-height:1.25}
 .apito .gtitulos .textbtn{flex:none;font-size:12.5px}
+.apito .gtag{display:inline-block;margin-right:4px;font-family:var(--body,inherit);font-size:10.5px;font-weight:600;letter-spacing:.01em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 6px;line-height:15px;vertical-align:middle;white-space:nowrap}
+.apito .gtag.ia{color:var(--hist);border-color:var(--hist)}
+.apito .gbases{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;margin:4px 0 10px}
+.apito .gforma{display:inline-flex;gap:2px;vertical-align:middle}
+.apito .gforma i{font-style:normal;font-size:10px;font-weight:700;width:16px;line-height:16px;text-align:center;border-radius:4px;color:#fff;background:#6b7280}
+.apito .gforma .fV{background:#15803d}
+.apito .gforma .fD{background:#b91c1c}
+.apito .gcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px 22px}
+.apito .gcol{min-width:0}
+.apito .gcol h3{font-family:var(--display);font-size:16px;font-weight:700;margin:0;padding:0 0 5px;border-bottom:3px solid var(--hist)}
+.apito .gcol-empate h3{border-bottom-color:var(--line)}
+.apito .glado{margin-top:9px}
+.apito .glado-t{font-size:12.5px;font-weight:700;margin:0}
+.apito .glado-t .muted{font-weight:500}
+.apito .gcol .gtitulos{grid-template-columns:minmax(0,1fr);margin-top:2px}
+.apito .gnots{margin-top:8px;font-size:13px}
+.apito .gnots summary{cursor:pointer;color:var(--muted)}
+.apito .gnots ul{margin:6px 0 0;padding-left:18px}
 .apito .gtitcab{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.apito .gtitcab>span{display:inline-flex;gap:12px;flex-wrap:wrap}
 .apito .gtitcab .textbtn{font-size:12.5px;text-transform:none;letter-spacing:0}
 .apito .gmao .gres-in{flex:0 1 150px}
 .apito .gjogo-acoes{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
