@@ -135,6 +135,14 @@ test("títulos da IA: limpos, e fora os que dão o resultado, o minuto ou passam
   assert.equal(lerCenarios({ empate: ["Prendas repartidas na Luz"] }, { semEmpate: true }).empate.geral.length, 0);
 });
 
+test("títulos da IA: fora os que inventam o que se passou no jogo, e um só por lista sobre o mesmo tema", () => {
+  for (const t of ["Braga vence, Académico fica a zero no Natal", "Braga e Académico empataram num golo de Natal", "Braga sem vitória, Académico levanta a taça", "Benfica goleia o Famalicão na Luz", "Reviravolta de Natal: Porto vence Braga", "Porto campeão do Natal no Dragão"]) assert.equal(limparTitulo(t), null, t);
+  for (const t of ["Académico surpreende e leva o Natal de Braga", "Serviços mínimos: Braga vence Académico", "Braga vence e tira o Académico da zona de conforto"]) assert.equal(limparTitulo(t), t);
+  const c = lerCenarios({ casa_vence: { vencedor: ["Braga conquista o Natal na Pedreira", "Guerreiros do Minho vencem num Natal de esperança", "Pedreira fechada: Braga vence Académico"], vencido: ["Académico passa o Natal em branco"] } }, { temas: ["Natal", "greve"] });
+  assert.deepEqual(c.casa.casa.map((x) => x.t), ["Braga conquista o Natal na Pedreira", "Pedreira fechada: Braga vence Académico"]);
+  assert.equal(c.casa.fora.length, 1); // noutra lista, o tema pode voltar
+});
+
 const agora = Date.now();
 const noticia = (t, o = {}) => ({ id: t, src: "record", imp: 3, ts: agora - 3600e3, t: { pt: t }, ...o });
 test("notícias tidas em conta: as das equipas, recentes, sem confundir nomes que também são palavras", () => {
