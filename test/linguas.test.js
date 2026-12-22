@@ -5,6 +5,7 @@ import { LANGS, FRASES, frase } from "../web/src/linguas.js";
 import { clubeFixo, nomeFixo, pedacos } from "../web/src/nomes-fixos.js";
 import { criarTradutor } from "../web/src/tradutor.js";
 import { ENDERECOS } from "../server/gtradutor.js";
+import { precisaTraducao } from "../server/traduz.js";
 
 const ler = (f) => readFileSync(new URL(`../web/src/${f}`, import.meta.url), "utf8");
 
@@ -69,6 +70,18 @@ test("tradutor: uma língua por identificar («outro», «multi») fica para o G
   await acabar();
   assert.deepEqual(pedidos.map((p) => p.linhas), [["Rubiales convicted"], ["Outro título"]]); // um de cada vez: podem ser línguas diferentes
   assert.match(pedidos[0].url, /sl=auto&tl=es/);
+});
+
+test("um título que já nasceu na língua pedida não vai ao Google", () => {
+  const it = (orig, o = {}) => ({ orig, raw: true, t: { pt: "Título", en: "Título" }, ...o });
+  assert.equal(precisaTraducao(it("pt"), "pt"), false);
+  assert.equal(precisaTraducao(it("pt"), "en"), true);
+  assert.equal(precisaTraducao(it("en"), "en"), false);
+  assert.equal(precisaTraducao(it("es"), "pt"), true);
+  assert.equal(precisaTraducao(it("outro"), "pt"), true);
+  assert.equal(precisaTraducao(it("es", { tr: { pt: true } }), "pt"), false);
+  assert.equal(precisaTraducao(it("es", { raw: false }), "pt"), false);
+  assert.equal(precisaTraducao(it("es", { raw: false, t: { pt: "Título" } }), "en"), true);
 });
 
 test("o servidor pede português de Portugal ao Google", () => {

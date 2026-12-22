@@ -398,7 +398,7 @@ const COUNTRIES = {
 const TRADUZIDAS = { pt: true };
 // o título precisa de tradução: não existe nesta língua, ou a notícia não passou pelo Gemini e o título
 // em português/inglês ainda é o original da fonte («tr» diz as línguas em que já foi traduzido)
-const precisaTrad = (it, lang) => !it.t?.[lang] || (it.raw && (lang === "pt" || lang === "en") && !it.tr?.[lang]);
+const precisaTrad = (it, lang) => !it.t?.[lang] || (it.raw && it.orig !== lang && (lang === "pt" || lang === "en") && !it.tr?.[lang]);
 // campo de texto na língua escolhida; enquanto a tradução não chega, mostra-se o que já existe
 const emLingua = (o, lang) => o?.[lang] ?? o?.pt ?? o?.en;
 const primeiraLinha = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
@@ -1979,7 +1979,7 @@ export default function App() {
   // título e pontos na língua escolhida: os que a notícia traz do servidor ou, quando não os traz, a tradução feita aqui,
   // só para o que está no ecrã
   const T = (it) => {
-    if (!precisaTrad(it, lang) || (lang === "pt" && (!it.raw || it.orig === "pt" || now - it.ts < ESPERA_SERVIDOR))) return emLingua(it.t, lang) || "";
+    if (!precisaTrad(it, lang) || (lang === "pt" && (!it.raw || now - it.ts < ESPERA_SERVIDOR))) return emLingua(it.t, lang) || "";
     // por tratar pela IA: parte-se do original, a não ser que não se saiba a língua dele e já haja título em português
     const doOriginal = it.raw && !(it.tr?.pt && !/^[a-z]{2}$/.test(it.orig || ""));
     return tituloDeOrigem(it, lang) || (doOriginal ? tr(tituloOriginal(it), it.orig) : tr(emLingua(it.t, "pt") || "", "pt"));
@@ -3041,7 +3041,7 @@ export default function App() {
                               <ExternalLink size={14} />{ui.viewSrc}
                             </span>
                           )}
-                          {!it.pending && it.orig && it.orig !== "multi" && it.orig !== lang && (!it.raw || it.tr?.[lang]) && <span className="tr">{ui.trFrom[it.orig] || ui.trOther}</span>}
+                          {!it.pending && it.orig && it.orig !== "multi" && it.orig !== lang && (!it.raw || it.tr?.[lang] || tradutor.jaTem(tituloOriginal(it), lang)) && <span className="tr">{ui.trFrom[it.orig] || ui.trOther}</span>}
                         </div>
                       </article>
                     </li>

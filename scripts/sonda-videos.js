@@ -42,6 +42,11 @@ if (!process.env.BROWSER || process.env.BROWSER === "chrome") for (const v of hl
 // os títulos estrangeiros no site em português: quantos o servidor ainda não traduziu, e porquê
 if (!process.env.LOCAL) {
   const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+  // os títulos que já nasceram em português têm de ficar como a fonte os escreveu
+  const limpo = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean)?.replace(/==/g, "").replace(/\s+/g, " ").slice(0, 140) || "";
+  const nossos = itens.filter((x) => x.raw && x.orig === "pt"), mudados = nossos.filter((x) => limpo(x.t?.pt) !== limpo(x.text));
+  linha(`\ntítulos já em português: ${mudados.length} de ${nossos.length} reescritos · línguas das notícias por tratar: ${JSON.stringify(itens.filter((x) => x.raw).reduce((o, x) => ({ ...o, [x.orig]: (o[x.orig] || 0) + 1 }), {}))}`);
+  for (const x of [...mudados].sort((a, b) => /R\$/.test(b.t.pt) - /R\$/.test(a.t.pt)).slice(0, 8)) linha(`    ${limpo(x.text)}\n      → ${limpo(x.t.pt)}`);
   const deFora = itens.filter((x) => x.raw && x.orig && x.orig !== "pt"), faltam = deFora.filter((x) => !x.tr?.pt);
   linha(`\nem português: ${faltam.length} de ${deFora.length} títulos estrangeiros por traduzir${faltam.length ? ` · o mais antigo há ${Math.round((Date.now() - Math.min(...faltam.map((x) => x.ts))) / 60000)} min` : ""} · tradutor: ${JSON.stringify(await fetch(`${SITE}/api/tradutor/estado`).then((r) => r.json()).catch((e) => e.message))}`);
 }
