@@ -39,6 +39,13 @@ if (!process.env.BROWSER || process.env.BROWSER === "chrome") for (const v of hl
   }
 }
 
+// os títulos estrangeiros no site em português: quantos o servidor ainda não traduziu, e porquê
+if (!process.env.LOCAL) {
+  const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+  const deFora = itens.filter((x) => x.raw && x.orig && x.orig !== "pt"), faltam = deFora.filter((x) => !x.tr?.pt);
+  linha(`\nem português: ${faltam.length} de ${deFora.length} títulos estrangeiros por traduzir${faltam.length ? ` · o mais antigo há ${Math.round((Date.now() - Math.min(...faltam.map((x) => x.ts))) / 60000)} min` : ""} · tradutor: ${JSON.stringify(await fetch(`${SITE}/api/tradutor/estado`).then((r) => r.json()).catch((e) => e.message))}`);
+}
+
 // no browser (BROWSER: chrome, msedge, webkit ou firefox): abre o site, carrega em vídeos da Sport TV e regista os
 // acontecimentos do leitor, com o tamanho da imagem em cada um
 const pw = createRequire(import.meta.url)("playwright-core");
