@@ -11,7 +11,7 @@
 // Só o Instagram: a leitura das páginas de Facebook dos clubes foi retirada.
 // Tudo fica em data/pt-distritais.json; cada post novo segue para o site no mesmo instante (evento «distrital»).
 import fs from "node:fs";
-import { sleep } from "../util.js";
+import { sleep, soltar } from "../util.js";
 import { reserva } from "../memoria.js";
 import { ASSOCIACOES } from "./catalogo.js";
 import { buscar } from "../ponte.js";
@@ -110,7 +110,7 @@ export function createDistritais({ clubes, broadcast = () => {}, cookie = null, 
     const antes = t.posts[handle] || [];
     const jaLido = !!t.lido[handle]?.ts && !t.lido[handle]?.naoExiste;
     const agora = Date.now();
-    const lidos = new Map(posts.filter(Boolean).map((p) => [p.id, p]));
+    const lidos = new Map(soltar(posts.filter(Boolean)).map((p) => [p.id, p]));
     // os que já se conheciam ficam com a hora e a imagem/legenda mais recentes (legendas editadas)
     const conhecidos = antes.map((p) => (lidos.has(p.id) ? { ...p, ...lidos.get(p.id), ts: p.ts, vistoEm: p.vistoEm } : p));
     const ids = new Set(antes.map((p) => p.id));

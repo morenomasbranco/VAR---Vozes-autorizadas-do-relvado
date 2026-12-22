@@ -7,7 +7,7 @@
 // (/api/capas/img/<id>), com cópia em memória, para a imagem aparecer sempre mesmo que o SAPO recuse
 // imagens pedidas de outros sites.
 import fs from "node:fs";
-import { sleep, slug, norm, formatador } from "../util.js";
+import { sleep, slug, norm, formatador, soltar } from "../util.js";
 import { reserva } from "../memoria.js";
 
 const PAGINA = process.env.CAPAS_PAGINA || "https://sapo.pt/noticias/jornais/desporto";
@@ -225,7 +225,7 @@ export function createCapas({ log = () => {}, broadcast = () => {} } = {}) {
       if (!(via === "pagina" && outro.via === "lista")) return false;
       semana = semana.filter((x) => x !== outro);
     }
-    const novo = { id: c.id, nome: c.nome, pais: c.pais || paisDe(c.nome), img: c.img, pagina: via === "vercapas" ? c.pagina : baseJornal(c.pagina), dia, via, desde: i >= 0 && semana[i].img === c.img ? semana[i].desde : Date.now() };
+    const novo = soltar({ id: c.id, nome: c.nome, pais: c.pais || paisDe(c.nome), img: c.img, pagina: via === "vercapas" ? c.pagina : baseJornal(c.pagina), dia, via, desde: i >= 0 && semana[i].img === c.img ? semana[i].desde : Date.now() });
     if (i >= 0) {
       if (PRIO(semana[i]) > PRIO(novo)) return false; // a capa do VerCapas não é trocada pela de outra fonte
       if (semana[i].img === c.img) return false;
@@ -245,10 +245,10 @@ export function createCapas({ log = () => {}, broadcast = () => {} } = {}) {
         if (!res.ok) throw new Error(`o SAPO respondeu ${res.status} (${pag})`);
         const html = await res.text();
         baseLida = res.url || pag;
-        novas = lerCapas(html);
+        novas = soltar(lerCapas(html));
         baseLida = PAGINA;
         if (novas.length) break;
-        estado.amostra = html.replace(/\s+/g, " ").slice(0, 1500); // para ver no /api/capas/estado o que a página trouxe
+        estado.amostra = soltar(html.replace(/\s+/g, " ").slice(0, 1500)); // para ver no /api/capas/estado o que a página trouxe
         erro = new Error(`não encontrei capas em ${pag} (o SAPO pode ter mudado o formato)`);
       } catch (e) { erro = e; }
     }
@@ -357,7 +357,7 @@ export function createCapas({ log = () => {}, broadcast = () => {} } = {}) {
     } catch (e) { estado.verportadasErro = `prensa deportiva: ${e.message}`; jornaisAt = Date.now() - 5.5 * 3600e3; }
     // publicações paradas há mais de uma semana (revistas que deixaram de sair) ficam de fora
     const limite = diaMenos(diaLisboa(), DIAS - 1);
-    jornais = [...lista.values()].filter((j) => !j.ultimo || j.ultimo >= limite);
+    jornais = soltar([...lista.values()].filter((j) => !j.ultimo || j.ultimo >= limite));
     estado.jornais = jornais.map((j) => `${j.nome} (${j.site === "vp" ? "VerPortadas" : "VerCapas"})`);
   }
 

@@ -4,7 +4,7 @@
 // (partner 3064643): a miniatura sai do próprio identificador do vídeo; o ficheiro para tocar no site
 // é procurado no manifesto da Kaltura e, se a Kaltura o recusar, no leitor da Kaltura (SPORTTV_UICONF)
 // ou, em último caso, o vídeo abre no site da Sport TV.
-import { sleep, lerTexto } from "../util.js";
+import { sleep, lerTexto, soltar } from "../util.js";
 
 const PAGINAS = (process.env.SPORTTV_PAGINAS || "https://www.sporttv.pt/videos/1/mais-recentes6,https://www.sporttv.pt/videos/1/mais-recentes")
   .split(",").map((s) => s.trim()).filter(Boolean);
@@ -93,7 +93,7 @@ async function procurarUiconf(paginaVideo) {
     const html = await lerTexto(r);
     const achar = (t) => t.match(/embedPlaykitJs\/uiconf_id\/(\d+)/) || t.match(/uiconf_?id["'\s:=/]+(\d{6,})/i);
     let m = achar(html);
-    if (m) { uiconfV7 = /embedPlaykitJs/.test(m[0]); uiconf = m[1]; return; }
+    if (m) { uiconfV7 = /embedPlaykitJs/.test(m[0]); uiconf = soltar(m[1]); return; }
     // os scripts do próprio site (o leitor costuma estar configurado num deles)
     const scripts = [...html.matchAll(/<script[^>]+src="([^"]+\.js[^"]*)"/gi)].map((x) => new URL(decode(x[1]), r.url).href)
       .filter((u) => /sporttv|kaltura|player|main|app|chunk/i.test(u)).slice(0, 8);
@@ -101,7 +101,7 @@ async function procurarUiconf(paginaVideo) {
       try {
         const t = await (await fetch(s, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) })).text();
         m = achar(t);
-        if (m) { uiconfV7 = /embedPlaykitJs/.test(m[0]); uiconf = m[1]; return; }
+        if (m) { uiconfV7 = /embedPlaykitJs/.test(m[0]); uiconf = soltar(m[1]); return; }
       } catch { /* script seguinte */ }
     }
   } catch { /* fica sem leitor */ }
@@ -119,7 +119,7 @@ export function manifestosNaPagina(html, entry) {
 async function manifestoDaPagina(url, entry) {
   try {
     const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) });
-    return r.ok ? manifestosNaPagina(await lerTexto(r), entry) : [];
+    return r.ok ? soltar(manifestosNaPagina(await lerTexto(r), entry)) : [];
   } catch { return []; }
 }
 async function responde(url, tipo) {
@@ -191,7 +191,7 @@ export function startSportTv(add, log, estado = {}) {
         const url = PAGINAS[pagina];
         const res = await fetch(url, { headers: { "User-Agent": UA, "Accept-Language": "pt-PT,pt;q=0.9" } });
         if (!res.ok) throw Object.assign(new Error(`a Sport TV respondeu ${res.status} em ${url}`), { status: res.status });
-        const lidos = lerPagina(await lerTexto(res), res.url || url);
+        const lidos = soltar(lerPagina(await lerTexto(res), res.url || url));
         if (!lidos.length) throw new Error(`não encontrei vídeos em ${url} (a Sport TV pode ter mudado a página)`);
         // do mais antigo para o mais recente; sem hora na página: na primeira leitura só se regista, depois vale a hora de chegada
         for (const v of lidos.reverse()) {

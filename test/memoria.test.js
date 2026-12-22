@@ -68,3 +68,30 @@ test("datas: o servidor reutiliza os formatadores (um novo por jogo gastava mais
   assert.ok(js.length > 40);
   for (const f of js) assert.doesNotMatch(fs.readFileSync(new URL(`../server/${f}`, import.meta.url), "utf8"), /new Intl\.DateTimeFormat/, f);
 });
+
+test("fontes: guardar um título ou um endereço não prende na memória a página de onde saiu", async () => {
+  const codigo = `
+    import http from "node:http";
+    import { readFeed } from "./server/sources/rss.js";
+    import { soltar } from "./server/util.js";
+    const heap = () => { gc(); gc(); return process.memoryUsage().heapUsed / 1048576; };
+    const srv = http.createServer((q, r) => { r.setHeader("content-type", "text/xml; charset=utf-8"); r.end("<rss version='2.0'><channel><title>j</title>" + Array.from({ length: 40 }, (_, i) => "<item><title>Notícia " + i + " sobre o Benfica e o Sporting</title><link>https://jornal.pt/desporto/uma-noticia-com-endereco-comprido-" + i + "</link><description>" + ("texto da notícia " + i + " ").repeat(400) + "</description></item>").join("") + "</channel></rss>"); });
+    await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+    const url = "http://127.0.0.1:" + srv.address().port + "/";
+    const guarda = [];
+    for (let i = 0; i < 5; i++) await readFeed(url);
+    const a = heap();
+    for (let i = 0; i < 60; i++) { const { items } = await readFeed(url); guarda.push(items[3].link, items[5].title); }
+    const feed = heap() - a;
+    const b = heap();
+    for (let i = 0; i < 60; i++) guarda.push(soltar({ t: (("<b>um título qualquer " + i + "</b>") + Math.random().toString(36).repeat(30000)).match(/<b>(.*?)<\\/b>/)[1] }));
+    console.log(JSON.stringify({ feed, corte: heap() - b, n: guarda.length, t: guarda[0] }));
+    process.exit(0);`;
+  const { cod, out, err } = await new Promise((ok) => execFile(process.execPath, ["--expose-gc", "--input-type=module", "-e", codigo], (e, out, err) => ok({ cod: e?.code || 0, out, err })));
+  assert.equal(cod, 0, err);
+  const r = JSON.parse(out);
+  assert.equal(r.n, 180);
+  assert.match(r.t, /^https:\/\/jornal\.pt\/desporto\/uma-noticia/);
+  assert.ok(r.feed < 4, `o leitor de RSS prende ${r.feed.toFixed(1)} MB`); // preso, seriam uns 16 MB
+  assert.ok(r.corte < 4, `o soltar prende ${r.corte.toFixed(1)} MB`);
+});

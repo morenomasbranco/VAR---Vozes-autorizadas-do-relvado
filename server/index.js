@@ -17,7 +17,7 @@ import { createStories } from "./stories.js";
 import { createDesdobrar, ativo as desdobraAtivo } from "./desdobra.js";
 import { createTeams } from "./teams.js";
 import { createTradutor, precisaTraducao, LINGUAS as LINGUAS_EXTRA } from "./traduz.js";
-import { slug, conserta } from "./util.js";
+import { slug, conserta, soltar } from "./util.js";
 import { createVideos } from "./videos.js";
 import { startReddit } from "./sources/reddit.js";
 import { startTgVideos } from "./sources/tgvideos.js";
@@ -286,6 +286,7 @@ function onPost(post) {
   // ainda não a tinha (as notícias guardadas antes de as fontes trazerem imagem)
   if (store.has(post.postId)) { seen.add(post.postId); if (post.img) store.juntarImagem(post.postId, post.img); return; }
   if (seen.size > 20000) seen.clear();
+  post = soltar(post); // sem isto, cada notícia prendia na memória a página de onde veio
   seen.add(post.postId);
   if (LOTARIA.test(`${post.text} ${post.url || ""}`)) { status.ignoradas++; return; } // lotarias não entram
   // a mesma notícia já publicada por outra fonte: junta-se em vez de aparecer de novo

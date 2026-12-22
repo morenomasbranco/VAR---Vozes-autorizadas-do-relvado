@@ -13,7 +13,7 @@
 //     vídeos do Instagram e, quando as há, as datas de publicação.
 // Como estes sites não dizem sempre a hora do story, conta a hora a que o VAR o viu pela primeira vez (com o ciclo
 // de 60 s, fica a menos de um minuto da publicação, o que chega para o relógio do jogo).
-import { sleep, hash } from "../../util.js";
+import { sleep, hash, soltar } from "../../util.js";
 import { lerStory } from "./ocr.js";
 import { buscar } from "../../ponte.js";
 
@@ -106,7 +106,7 @@ export function createAnonimo({ alvos, entregar, perfil = () => {}, log = () => 
         const res = await buscar(f.url.replace("{u}", encodeURIComponent(handle)), { headers: { "User-Agent": UA, Accept: "application/json,text/html;q=0.9,*/*;q=0.8", "Accept-Language": "pt-PT,pt;q=0.9", Referer: new URL(f.url).origin + "/" }, signal: AbortSignal.timeout(25000) });
         if (res.status === 404) { f.ok++; return []; } // a conta não tem stories (ou não existe)
         if (!res.ok) throw new Error(`respondeu ${res.status}`);
-        const itens = lerResposta(await res.text());
+        const itens = soltar(lerResposta(await res.text()));
         f.ok++;
         return itens;
       } catch (e) {

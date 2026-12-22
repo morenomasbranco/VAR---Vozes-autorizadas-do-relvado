@@ -12,7 +12,7 @@
 // não entram na secção «Ligas e Federações»: vão para a coluna da associação na secção «Distritais», com as notícias
 // da imprensa sobre cada associação (pesquisa do Google News, uma por associação).
 import fs from "node:fs";
-import { sleep, hash, norm, lerTexto, entidades, conserta, formatador } from "../util.js";
+import { sleep, hash, norm, lerTexto, entidades, conserta, formatador, soltar } from "../util.js";
 import { readFeed, passaFiltro } from "./rss.js";
 import { traduzirGoogle } from "../gtradutor.js";
 import { ASSOCIACOES, orgPorNome, associacaoDoTexto } from "../pt/catalogo.js";
@@ -644,7 +644,7 @@ export function createOficiais({ broadcast = () => {}, log = () => {}, config = 
         if (google && Date.now() > voltaAoSite) { google = false; est.modo = "site"; } // de meia em meia hora, volta a tentar o site
         const via = google ? "google" : s.leitor;
         const lista = await LEITORES[via](s, est);
-        if (lista) await processa(s, lista, est, via);
+        if (lista) await processa(s, soltar(lista), est, via);
         Object.assign(est, { ok: true, erro: null, ultimo: Date.now(), lidos: lista ? lista.length : est.lidos, modo: google ? "Google News" : "site" });
         falhas = 0;
       } catch (e) {

@@ -5,6 +5,8 @@
 // A página dos sites lê-se à medida que chega: em produção chega devagar, e as listas vêm logo no início.
 // As respostas ficam guardadas uma semana, para não se pedir a mesma palavra duas vezes.
 
+import { soltar } from "./util.js";
+
 const SITES = {
   sinonimos: (slug) => `https://www.sinonimos.com.br/${slug}/`,
   antonimos: (slug) => `https://www.antonimos.com.br/${slug}/`,
@@ -121,7 +123,7 @@ export function createGlossario({ pedir = fetch, agora = () => Date.now(), prazo
       const r = await ler(res);
       f[r.sentidos.length ? "ok" : "vazias"]++;
       f.ultimo = { ms: agora() - inicio, sentidos: r.sentidos.length, ...(r.info || {}), ts: agora() };
-      return { sentidos: r.sentidos, fonte: host };
+      return { sentidos: soltar(r.sentidos), fonte: host };
     } catch (e) {
       ctl.abort();
       f.erros++;

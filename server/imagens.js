@@ -10,6 +10,7 @@
 // descarrega e a serve. As imagens descarregadas ficam em memória (na reserva comum: memoria.js). Uma notícia sem imagem não volta a
 // ser procurada durante meia hora, a não ser que entretanto chegue uma fonte com imagem. As últimas procuras ficam no
 // estado, com o que falhou em cada passo, para a sonda.
+import { soltar } from "./util.js";
 import { interno } from "./protecao.js";
 import { reserva } from "./memoria.js";
 
@@ -140,7 +141,7 @@ export function createImagens({ log = () => {}, telegram = () => null } = {}) {
   const estado = { pedidos: 0, peloServidor: 0, peloBrowser: 0, sem: 0 };
   const ultimas = []; // as últimas procuras, com os passos que falharam
 
-  const guardar = (k, v) => cache.set(k, v);
+  const guardar = (k, v) => cache.set(k, v.buf ? v : soltar(v));
   // quantas fontes da notícia trazem imagem: se aumentar, procura-se outra vez
   const comImagem = (it) => [it, ...(it.also || [])].filter((f) => f.img).length;
 
