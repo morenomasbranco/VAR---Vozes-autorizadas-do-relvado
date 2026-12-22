@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { LANGS, FRASES, frase } from "../web/src/linguas.js";
 import { clubeFixo, nomeFixo, pedacos } from "../web/src/nomes-fixos.js";
 import { criarTradutor } from "../web/src/tradutor.js";
+import { ENDERECOS } from "../server/gtradutor.js";
 
 const ler = (f) => readFileSync(new URL(`../web/src/${f}`, import.meta.url), "utf8");
 
@@ -68,6 +69,10 @@ test("tradutor: uma língua por identificar («outro», «multi») fica para o G
   await acabar();
   assert.deepEqual(pedidos.map((p) => p.linhas), [["Rubiales convicted"], ["Outro título"]]); // um de cada vez: podem ser línguas diferentes
   assert.match(pedidos[0].url, /sl=auto&tl=es/);
+});
+
+test("o servidor pede português de Portugal ao Google", () => {
+  for (const url of ENDERECOS) { assert.match(url("pt"), /tl=pt-PT&/); assert.match(url("es"), /tl=es&/); }
 });
 
 test("tradutor: em português só pede os títulos estrangeiros", async () => {

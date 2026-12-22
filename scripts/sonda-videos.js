@@ -108,7 +108,10 @@ if (await p.locator(".lingbtn").count()) {
     linha(`\nportuguês: ${porTraduzir.length} de ${vistos.length} títulos ainda na língua de origem · pedidos ao Google: ${google.length} (${[...new Set(google)].join(", ")})`);
     for (const t of porTraduzir.slice(0, 8)) linha("    ficou:", t.slice(0, 120));
     for (const t of vistos.slice(0, 12)) linha("   ", t.slice(0, 130));
-    for (const tl of ["pt", "pt-PT"]) linha(`    ${tl}:`, await p.evaluate((l) => fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=${l}&dt=t`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `q=${encodeURIComponent("El portero del equipo sube al autobús. El entrenador está hablando con el delantero en el vestuario.")}` }).then((r) => r.json()).then((d) => d[0].map((x) => x[0]).join("")).catch((e) => e.message), tl));
+    // os dois endereços que o servidor usa: com «pt» o Google escreve em português do Brasil
+    for (const url of ["https://translate.googleapis.com/translate_a/single?client=gtx", "https://clients5.google.com/translate_a/single?client=dict-chrome-ex"]) {
+      for (const tl of ["pt", "pt-PT"]) linha(`    ${new URL(url).hostname} ${tl}:`, await fetch(`${url}&sl=auto&tl=${tl}&dt=t`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `q=${encodeURIComponent("El portero del equipo está hablando con el delantero. El entrenador tendrá que pagar una multa de casi 11.000 euros. Coach fined almost €11,000.")}` }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => d[0].map((x) => x[0]).join("")).catch((e) => e.message));
+    }
     google.length = 0;
   }
   const antes = new Set(await titulos());
