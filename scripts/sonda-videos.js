@@ -76,14 +76,14 @@ let falhas = 0, vistos = 0;
 for (let i = 1; i < total && vistos < 5; i++) {
   const c = cartoes.nth(i);
   await p.evaluate(() => { window.__ev = []; });
-  await c.locator(".vwatch").click();
+  await c.locator(".vwatch").dispatchEvent("click"); // (a faixa dos Destaques anda sozinha: um clique normal esperava que parasse)
   await p.waitForTimeout(6000);
   const r = await c.evaluate((el) => { const v = el.querySelector("video.vplayer"); return { falha: !!el.querySelector(".vfalha"), tempo: v?.currentTime ?? null, largura: v?.videoWidth ?? null }; });
   vistos++;
   if (r.falha || !(r.tempo > 0)) falhas++;
   linha(`-- ${(await c.innerText()).replace(/\s+/g, " ").slice(0, 60)}\n   ${JSON.stringify(r)}\n   ${(await p.evaluate(() => window.__ev)).slice(0, 14).join(" → ")}`);
   const fechar = c.locator("button.textbtn", { hasText: "Fechar" });
-  if (await fechar.count()) await fechar.click();
+  if (await fechar.count()) await fechar.dispatchEvent("click");
 }
 linha(`resultado: ${vistos - falhas} de ${vistos} tocaram`);
 await b.close();

@@ -65,7 +65,7 @@ test("atualidade: todos os temas dão títulos inteiros, dentro do tamanho, para
   }
 });
 
-test("atualidade no servidor: guarda só o recente e sem repetidos, e a IA recebe os títulos dos jornais sem as tragédias", async () => {
+test("atualidade no servidor: guarda só o recente e sem repetidos, e a IA recebe só os temas, não as notícias soltas", async () => {
   const at = createAtualidade();
   const j = (t, fonte, horas = 1, o = {}) => at.juntar({ titulo: t, fonte, ts: Date.now() - horas * 3600e3, lang: "pt", ...o });
   assert.ok(j(TEMPESTADE[0].t, "SIC Notícias"));
@@ -76,12 +76,10 @@ test("atualidade no servidor: guarda só o recente e sem repetidos, e a IA receb
   j("Homem morre em acidente na A1 esta manhã", "DN");
   j("Museu do Prado bate recorde de visitantes este ano", "DN");
   assert.equal(at.temas()[0].id, "tempestade");
-  assert.ok(at.titulares().includes("Museu do Prado bate recorde de visitantes este ano"));
-  assert.ok(!at.titulares().some((t) => /morre/.test(t)));
   let pedido = "";
   const c = createCenarios({ atualidade: at, tabela: async () => [], dadosDoJogo: () => ({}), ia: async (p) => { pedido = p.pedido; return { texto: "{}", motor: "x" }; } });
   const r = await c({ h: "Estoril", a: "Benfica", comp: "Liga Portugal", inicio: String(Date.now() + 86400e3), ia: true });
   assert.equal(r.noticias.atualidade[0].nome, "tempestade Charles");
-  assert.match(pedido, /Atualidade do país e do mundo[^]*Charles/);
-  assert.doesNotMatch(pedido, /acidente na A1/);
+  assert.match(pedido, /Temas de que todo o país fala agora[^]*- tempestade Charles/);
+  assert.doesNotMatch(pedido, /acidente na A1|Museu do Prado|IPMA/);
 });

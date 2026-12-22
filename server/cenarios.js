@@ -51,6 +51,7 @@ Um título tem de se perceber à primeira, por quem não leu o pedido:
 - diz sempre quem ganhou, quem perdeu ou que houve empate, com o nome, uma alcunha ou a cidade da equipa. Certo: «Prenda no sapatinho: Benfica vence Famalicão». Errado: «Cavaleiros sem neve: o gelo não se comporta»;
 - a graça liga-se ao desfecho e a frase está correta e completa. Se a ideia não der uma frase natural, escolhe outra mais simples;
 - nada de citações: ninguém disse nada, porque o jogo ainda não se jogou.
+- só entram assuntos das duas equipas, da época do ano ou dos temas do pedido, e nunca como causa do resultado. Errado: «Viseu perde: ciberataque desanima a equipa»; «Braga vence: Mourinho fecha a porta a Endrick».
 
 O que podes usar: só os factos que vêm no pedido (forma, classificação, notícias, atualidade, alcunhas, estádio, cidade, data). Nunca inventes nomes de jogadores ou de treinadores, séries, recordes, posições ou castigos. Como o jogo ainda não se jogou, nunca escrevas o resultado, quem marcou, o minuto, nem como foi o jogo (goleada, reviravolta, penáltis).
 
@@ -66,6 +67,7 @@ const LETRAS = { V: "vitória", E: "empate", D: "derrota" };
 export function pedidoDosCenarios(q, ficha, contexto, noticias, agora = Date.now()) {
   const d = leitura(ficha, q, { ...contexto, noticias }, agora);
   const ts = q.inicio || agora;
+  const temas = d.temas.filter((t) => !t.pais || d.paises.includes(t.pais));
   const semana = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long" }).format(new Date(ts));
   const lado = (k, papel) => {
     const e = d.E[k], c = ficha[k].clube, t = d.tabela?.[k], f = contexto.forma?.[k] || [];
@@ -86,8 +88,7 @@ export function pedidoDosCenarios(q, ficha, contexto, noticias, agora = Date.now
     d.favorito && `Favorito: ${d.E[d.favorito].nome.t} (se perder, é surpresa).`,
     lado("casa", "Equipa da casa"),
     lado("fora", "Equipa de fora"),
-    noticias.gerais?.length && `Outras notícias do momento (só se derem um bom trocadilho):\n${noticias.gerais.map((n) => `- ${n.t}`).join("\n")}`,
-    noticias.titulares?.length && `Atualidade do país e do mundo (títulos dos jornais de hoje; usa um ou dois destes assuntos nos títulos, se derem uma boa ligação ao jogo):\n${noticias.titulares.map((t) => `- ${t}`).join("\n")}`,
+    temas.length && `Temas de que todo o país fala agora (no máximo um título de cada lista pega num deles, e só como imagem do que aconteceu à equipa: «Serviços mínimos: Braga vence Académico», em dias de greve):\n${temas.map((t) => `- ${t.nome}`).join("\n")}`,
     SEM_EMPATE.has(d.mod) ? "Nesta modalidade não há empates: deixa a lista «empate» vazia." : null,
   ].filter(Boolean).join("\n");
 }
@@ -175,7 +176,7 @@ export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens
     const c = escritos.get(k);
     if (c?.dados && Date.now() - c.ts < PRAZO_IA) return Promise.resolve(c.dados);
     if (c?.promessa) return c.promessa;
-    const pedido = `${pedidoDosCenarios(q, ficha, contexto, { ...noticias, titulares: atualidade?.titulares() || [] })}${q.volta ? `\n\nJá tens uma primeira lista de títulos para este jogo: foge às ideias mais óbvias e procura outras (lista ${q.volta + 1}).` : ""}`;
+    const pedido = `${pedidoDosCenarios(q, ficha, contexto, noticias)}${q.volta ? `\n\nJá tens uma primeira lista de títulos para este jogo: foge às ideias mais óbvias e procura outras (lista ${q.volta + 1}).` : ""}`;
     const promessa = ia({ sistema: SISTEMA, pedido, temperatura: 0.9, uso: "títulos", esforco: "medium", modelosGroq: MODELOS_TITULOS() })
       .then((r) => {
         const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod) });
