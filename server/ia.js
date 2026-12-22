@@ -69,9 +69,10 @@ async function groq({ sistema, pedido, pesquisa, temperatura, modelosGroq, esfor
   const cab = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` };
   const candidatos = pesquisa ? GROQ_PESQUISA() : (modelosGroq || GROQ_TEXTO()).map((m) => (typeof m === "string" ? { modelo: m } : m));
   let ultimo = null;
+  const saltados = []; // porque não serviu cada modelo antes do que respondeu, para o estado da IA
   for (let i = 0; i < candidatos.length; i++) {
     const c = candidatos[i];
-    if (pausaModelo[c.modelo] > Date.now()) { ultimo ||= Object.assign(new Error(`Groq (${c.modelo}) sem quota até ${new Date(pausaModelo[c.modelo]).toISOString()}`), { status: 429 }); continue; }
+    if (pausaModelo[c.modelo] > Date.now()) { ultimo ||= Object.assign(new Error(`Groq (${c.modelo}) sem quota até ${new Date(pausaModelo[c.modelo]).toISOString()}`), { status: 429 }); saltados.push(`${c.modelo}: sem quota`); continue; }
     const pensar = raciocinio(c.modelo, c.esforco || esforco);
     const res = await fetch(`${GROQ_API}/chat/completions`, {
       method: "POST", headers: cab, signal: AbortSignal.timeout(PRAZO),
@@ -91,13 +92,13 @@ async function groq({ sistema, pedido, pesquisa, temperatura, modelosGroq, esfor
       const j = await res.json();
       const r = { texto: j.choices?.[0]?.message?.content || "", modelo: c.modelo, tokens: j.usage?.total_tokens ?? null };
       // uma resposta vazia ou cortada a meio não serve: experimenta-se o modelo seguinte
-      try { lerJson(r.texto); return r; }
-      catch (e) { ultimo = new Error(`Groq (${c.modelo}): ${e.message} (${r.texto.length} caracteres, fim: ${j.choices?.[0]?.finish_reason || "?"})`); continue; }
+      try { lerJson(r.texto); return { ...r, saltados }; }
+      catch (e) { ultimo = new Error(`Groq (${c.modelo}): ${e.message} (${r.texto.length} caracteres, fim: ${j.choices?.[0]?.finish_reason || "?"})`); saltados.push(ultimo.message); continue; }
     }
     ultimo = await erro(`Groq (${c.modelo})`, res);
     if (res.status === 429) pausaModelo[c.modelo] = Date.now() + esperaDoGroq(ultimo.message);
     // modelo que esta conta não tem, que não aceita a ferramenta ou sem quota: experimenta-se o seguinte
-    if (res.status === 404 || res.status === 429 || (res.status === 400 && /model|tool|browser_search|parsing/i.test(ultimo.message))) continue;
+    if (res.status === 404 || res.status === 429 || (res.status === 400 && /model|tool|browser_search|parsing/i.test(ultimo.message))) { saltados.push(ultimo.message.slice(0, 160)); continue; }
     throw ultimo;
   }
   throw ultimo || new Error("nenhum modelo do Groq respondeu");
@@ -156,7 +157,7 @@ export async function pedirIA({ sistema, pedido, pesquisa = false, temperatura =
     try {
       const r = await MOTOR[m]({ sistema, pedido, pesquisa, temperatura, modelosGroq, esforco });
       const json = lerJson(r.texto);
-      registar({ uso, motor: m, modelo: r.modelo, ms: Date.now() - t0, tokens: r.tokens ?? undefined });
+      registar({ uso, motor: m, modelo: r.modelo, ms: Date.now() - t0, tokens: r.tokens ?? undefined, saltados: r.saltados?.length ? r.saltados : undefined });
       return { json, motor: NOME[m], modelo: r.modelo, tokens: r.tokens ?? null };
     } catch (e) {
       // (no Groq, cada modelo fica de parte o tempo que o Groq diz — às vezes são segundos, um limite por minuto)

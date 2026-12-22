@@ -42,8 +42,8 @@ const curta = (it) => ({ t: texto(it), url: it.url || null, ts: it.ts });
 /* ───── IA ───── */
 // os modelos do Groq para os títulos: os que escrevem melhor português primeiro. A quota do gpt-oss-120b é quase toda do
 // «Neste dia» e a do qwen da tradução, por isso o gpt-oss-20b (mais fraco, mas com a quota livre) fica para o fim.
-// Com mais do que o raciocínio mínimo, o 20b gasta a resposta toda a pensar e não chega a escrever os títulos
-const MODELOS_TITULOS = () => [process.env.IA_GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", { modelo: "openai/gpt-oss-20b", esforco: "low" }].filter(Boolean);
+// Com mais do que o raciocínio mínimo, os gpt-oss gastam a resposta toda a pensar e não chegam a escrever os títulos
+const MODELOS_TITULOS = () => [process.env.IA_GROQ_MODEL, { modelo: "openai/gpt-oss-120b", esforco: "low" }, "qwen/qwen3.8-27b", { modelo: "openai/gpt-oss-20b", esforco: "low" }].filter(Boolean);
 const SISTEMA = `És o editor de desporto do zerozero e tens fama de fazer os títulos mais criativos da imprensa portuguesa. Preparas títulos de crónicas para um jogo que AINDA NÃO SE JOGOU, para cada desfecho possível, prontos a usar mal o jogo acabe.
 
 Criatividade: trocadilhos, expressões populares, provérbios virados do avesso, referências à época do ano (Natal, Reis, Carnaval, Páscoa, Santos Populares…), às notícias que correm sobre as equipas ou sobre o desporto e à atualidade do país e do mundo (por exemplo, com uma tempestade nas notícias: «Tempestade afeta o Benfica: três pontos perdidos na Amoreira»; o assunto tem de estar no pedido). Nunca brinques com mortes, feridos, guerras, crimes, doenças ou tragédias. Varia a construção e a ideia: não repitas a mesma graça nem a mesma palavra-chave em mais de dois títulos.
@@ -108,9 +108,13 @@ export function limparTitulo(t) {
 // a palavra que denuncia um tema: a mais comprida do nome («Dia de Reis» → «reis»)
 const palavraDoTema = (nome) => norm(nome).split(/[^a-z0-9]+/).reduce((a, b) => (b.length > a.length ? b : a), "");
 // a resposta da IA na forma dos cenários do site: { casa: { casa, fora }, empate: { geral }, fora: { fora, casa } }
-// «temas» são os nomes da época do ano e dos assuntos do pedido: de cada um, só um título por lista
-export function lerCenarios(j, { semEmpate = false, temas = [] } = {}) {
+// «temas» são os nomes da época do ano e dos assuntos do pedido: de cada um, só um título por lista.
+// «nomes» são os nomes, as alcunhas e as cidades das equipas: um título que não diga nenhum não se percebe
+const VAGAS = new Set(["clube", "futebol", "sport", "sporting", "desportivo", "futsal"]);
+export function lerCenarios(j, { semEmpate = false, temas = [], nomes = [] } = {}) {
   const vistos = new Set();
+  const inteiros = nomes.map(norm).filter(Boolean), soltas = inteiros.flatMap((n) => n.split(/[^a-z0-9]+/)).filter((p) => p.length >= 5 && !VAGAS.has(p));
+  const dizQuem = (t) => { const s = ` ${norm(t).replace(/[^a-z0-9]+/g, " ")} `; return !nomes.length || [...inteiros, ...soltas].some((n) => s.includes(` ${n.replace(/[^a-z0-9]+/g, " ")} `)); };
   const palavras = temas.map(palavraDoTema).filter((p) => p.length >= 4);
   const umPorTema = (l) => {
     const usados = new Set();
@@ -123,7 +127,7 @@ export function lerCenarios(j, { semEmpate = false, temas = [] } = {}) {
   };
   const lst = (l) => umPorTema((Array.isArray(l) ? l : []).map((x) => (typeof x === "string" ? { t: x } : x)).map((x) => {
     const t = limparTitulo(x?.t ?? x?.titulo);
-    if (!t || vistos.has(norm(t))) return null;
+    if (!t || vistos.has(norm(t)) || !dizQuem(t)) return null;
     vistos.add(norm(t));
     return { t, tag: "ia", nome: String(x.porque || "").replace(/==/g, "").trim().slice(0, 40) || "ideia" };
   }).filter(Boolean)).slice(0, 5);
@@ -197,7 +201,7 @@ export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens
     const promessa = ia({ sistema: SISTEMA, pedido, temperatura: 0.9, uso: "títulos", esforco: "medium", modelosGroq: MODELOS_TITULOS() })
       .then((r) => {
         const d0 = leitura(ficha, q, { ...contexto, noticias }, Date.now());
-        const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod), temas: [...d0.epocas, ...d0.temas].map((t) => t.nome) });
+        const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod), temas: [...d0.epocas, ...d0.temas].map((t) => t.nome), nomes: ["casa", "fora"].flatMap((k) => [d0.E[k].nome.t, k === "casa" ? q.h : q.a, ...d0.E[k].alcunhas.map((x) => x.t), ficha[k].clube?.cidade]).filter(Boolean) });
         if (!quantos(cenarios)) throw new Error("a IA não trouxe títulos que sirvam");
         const d = { cenarios, motor: r.motor };
         guardar(escritos, k, { ts: Date.now(), dados: d });

@@ -15,7 +15,7 @@
 //     ESPN/Sofascore do ligas.json (cartões e notícias de golo já existentes); aqui servem para as tabelas.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { norm, slug, sleep, hash } from "../util.js";
+import { norm, slug, sleep, hash, memoria } from "../util.js";
 import * as fpf from "./fpf.js";
 import * as sofa from "./sofa.js";
 import * as web from "./web.js";
@@ -1051,7 +1051,7 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
       const d = distritais.feed({ limite: 1 }).estado;
       const curto = (a) => (a ? { url: a.url, quando: new Date(a.ts).toISOString(), tamanho: a.tamanho, inicio: a.inicio.slice(0, 1500) } : null);
       res.json({
-        agora: new Date().toISOString(), arranque: new Date(estado.arranque).toISOString(),
+        agora: new Date().toISOString(), arranque: new Date(estado.arranque).toISOString(), memoria: memoria(),
         portugal: {
           competicoes: Object.keys(st.comps).length, lidas: Object.values(st.comps).filter((c) => c.lidoEm).length, jogos: Object.keys(st.jogos).length,
           listas: estado.listas || null, filas: estado.filas,
