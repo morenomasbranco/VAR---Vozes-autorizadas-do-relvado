@@ -3,7 +3,7 @@ name: sonda-videos
 on:
   push:
     branches-ignore: [main]
-    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml"]
+    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml", "web/src/App.jsx"]
   workflow_dispatch:
 jobs:
   videos:
@@ -26,7 +26,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save --no-audit --no-fund playwright-core@1
+      - run: npm ci --no-audit --no-fund && npm run build && npm install --no-save --no-audit --no-fund playwright-core@1
       - if: matrix.browser == 'webkit' || matrix.browser == 'firefox'
         run: npx playwright-core install ${{ matrix.browser }}
+      # primeiro o site publicado, depois o mesmo site com o código deste ramo
       - run: node scripts/sonda-videos.js
+      - run: node scripts/sonda-videos.js
+        env:
+          LOCAL: "1"

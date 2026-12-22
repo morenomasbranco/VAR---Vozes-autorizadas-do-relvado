@@ -2,6 +2,8 @@
 // vídeo), com e sem a indicação de que o pedido vem do VAR, e abre o site num Chrome a sério para ver se o vídeo toca.
 // Corre no GitHub (.github/workflows/sonda-videos.yml). Os registos são públicos: as chaves dos endereços ficam tapadas.
 import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
 
 const SITE = (process.env.SITE || "").replace(/\/$/, "");
 const linha = (...x) => console.log(...x);
@@ -50,10 +52,19 @@ await p.addInitScript(() => {
     if (v?.tagName === "VIDEO" && v.controls) window.__ev.push(`${t} ${v.videoWidth}x${v.videoHeight}${v.error ? ` erro ${v.error.code} ${v.error.message}` : ""}`);
   }, true);
 });
+// com LOCAL=1, as páginas vêm do web/dist deste ramo e só os dados (/api) do site publicado: vê-se a correção antes de sair
+if (process.env.LOCAL) {
+  const TIPOS = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json" };
+  await p.route((u) => u.origin === new URL(SITE).origin && !u.pathname.startsWith("/api/"), (rota) => {
+    const f = path.join("web/dist", path.normalize(new URL(rota.request().url()).pathname));
+    const real = fs.existsSync(f) && fs.statSync(f).isFile() ? f : "web/dist/index.html";
+    return rota.fulfill({ body: fs.readFileSync(real), contentType: TIPOS[path.extname(real)] || "application/octet-stream" });
+  });
+}
 const externo = (u) => /kaltura\.com\/(p\/|scf)|hls\.js/i.test(u) && !/thumbnail/.test(u);
 p.on("requestfailed", (r) => { if (externo(r.url())) linha("   pedido falhado:", r.failure()?.errorText, curto(r.url()).slice(0, 120)); });
 p.on("response", (r) => { if (externo(r.url()) && r.status() >= 400) linha("   resposta", r.status(), curto(r.url()).slice(0, 120)); });
-linha(`\n== ${qual} ${b.version()} em ${process.platform} ==`);
+linha(`\n== ${qual} ${b.version()} em ${process.platform}${process.env.LOCAL ? ", com o código deste ramo" : ", com o site publicado"} ==`);
 await p.goto(SITE, { waitUntil: "domcontentloaded" });
 await p.waitForSelector(".vcard .vwatch", { timeout: 40000 });
 await p.waitForTimeout(4000);
@@ -76,3 +87,4 @@ for (let i = 1; i < total && vistos < 5; i++) {
 }
 linha(`resultado: ${vistos - falhas} de ${vistos} tocaram`);
 await b.close();
+if (process.env.LOCAL && falhas) process.exitCode = 1;
