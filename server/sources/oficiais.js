@@ -262,7 +262,8 @@ export async function datarArtigo(url, lang, tz = LISBOA) {
       const i = texto.search(/<h1\b/i);
       if (i >= 0) d = dataDe(limpa(texto.slice(i, i + 6000)).slice(0, 1500), tz);
     }
-    datadas.set(url, d);
+    d = d && { ts: d.ts, dia: d.dia }; // (sem o «txt», que prendia a página inteira na memória)
+    datadas.set(soltar(url), d);
     return d;
   } catch { return null; }
 }

@@ -62,6 +62,16 @@ function analisar(f) {
   }
   const mostra = (mapa, n) => [...mapa].map(([k, v]) => [k, v.size, [...v].reduce((a, p) => a + N[p + ns], 0) / MB]).sort((a, b) => b[2] - a[2]).slice(0, n);
   for (const [k, q, mb] of mostra(donos, 30)) linha(`#DONO ${mb.toFixed(1)} MB · ${q} páginas · ${k}`);
+  // os textos grandes guardados de propósito (ou por engano), e quem os tem
+  const inteiros = new Map();
+  e = 0;
+  for (let i = 0; i < N.length; i += nl) for (let k = 0; k < N[i + nc]; k++, e += el) {
+    const p = E[e + eto];
+    if (tipo(p) !== "string" || grandes.has(p) || N[p + ns] < 20000 || /string/.test(tipo(i))) continue;
+    const te = ET[et][E[e + et]];
+    junta(inteiros, `${te === "property" || te === "context" ? T[E[e + en]] : `(${te})`} em ${T[N[i + nn]].slice(0, 40) || tipo(i)}`, p);
+  }
+  for (const [k, q, mb] of mostra(inteiros, 12)) linha(`#TEXTO ${mb.toFixed(1)} MB · ${q} textos grandes · ${k}`);
   const paginas = new Map();
   for (const p of grandes) { const t = T[N[p + nn]]; junta(paginas, (t.match(/<title>(?:<!\[CDATA\[)?([^<\]]{3,60})/i)?.[1] || t.replace(/\s+/g, " ").slice(0, 60)).trim(), p); }
   for (const [k, q, mb] of mostra(paginas, 30)) linha(`#PAGINA ${mb.toFixed(1)} MB · ${q} × ${k}`);
