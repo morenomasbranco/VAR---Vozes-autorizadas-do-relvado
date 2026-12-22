@@ -1,9 +1,12 @@
 import { useCallback, useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { PT_CSS } from "./Portugal.jsx";
+import { LANGS, LinguaCtx, useLingua, frase, lerLingua, guardarLingua } from "./linguas.js";
+import { criarTradutor } from "./tradutor.js";
+import { nomeFixo, pedacos } from "./nomes-fixos.js";
 import Distritais, { DIST_CSS, daBase, ehDistrital, naEscolha, lerEscolha, guardarEscolha, AO_VIVO as emDiretoPt } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
 const Glossario = lazy(() => import("./Glossario.jsx"));
-import { Sun, Moon, Pause, Play, Copy, Share2, ExternalLink, Search, Check, CheckCheck, SlidersHorizontal, Star, ArrowRight, ArrowDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, X as Fechar } from "lucide-react";
+import { Sun, Moon, Pause, Play, Copy, Share2, ExternalLink, Search, Check, CheckCheck, SlidersHorizontal, Languages, Star, ArrowRight, ArrowDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, X as Fechar } from "lucide-react";
 
 /* ───────── Fontes (contas do X) ───────── */
 const SOURCES = []; // a lista de fontes vem do servidor (/api/sources)
@@ -141,6 +144,7 @@ const UI = {
     consTypes: { desportiva: "Desportiva", contratual: "Contratual", financeira: "Financeira", competitiva: "Competitiva", institucional: "Institucional", disciplinar: "Disciplinar" },
   },
   en: {
+    oficiais: "Leagues & Federations", ofTodos: "All", ofNoticias: "News", ofComunicados: "Statements", ofNoticia: "News", ofComunicado: "Statement", otherVideos: "Other videos", videoHighlights: "Highlights", videoHighlightsNote: "The most interesting videos of the last 24 hours",
     live: "Live", paused: "Paused", nSources: (n) => `${n} sources`, markRead: "Mark all as read",
     pause: "Pause", resume: "Resume", search: "Search news", copy: "Copy", copied: "Copied",
     share: "Share", viewX: "View on X", trFrom: { pt: "Translated from Portuguese", en: "Translated from English", fr: "Translated from French", es: "Translated from Spanish", it: "Translated from Italian", de: "Translated from German", tr: "Translated from Turkish", nl: "Translated from Dutch", pl: "Translated from Polish" },
@@ -183,6 +187,7 @@ const UI = {
     consTypes: { desportiva: "Sporting", contratual: "Contractual", financeira: "Financial", competitiva: "Competitive", institucional: "Institutional", disciplinar: "Disciplinary" },
   },
   es: {
+    oficiais: "Ligas y Federaciones", ofTodos: "Todos", ofNoticias: "Noticias", ofComunicados: "Comunicados", ofNoticia: "Noticia", ofComunicado: "Comunicado", otherVideos: "Otros vídeos", videoHighlights: "Destacados", videoHighlightsNote: "Los vídeos más interesantes de las últimas 24 horas",
     live: "En directo", paused: "En pausa", nSources: (n) => `${n} fuentes`, markRead: "Marcar todo como leído",
     pause: "Pausar", resume: "Reanudar", search: "Buscar noticias", copy: "Copiar", copied: "Copiado",
     share: "Compartir", viewX: "Ver en X", trFrom: { pt: "Traducido del portugués", en: "Traducido del inglés", fr: "Traducido del francés", es: "Traducido del español", it: "Traducido del italiano", de: "Traducido del alemán", tr: "Traducido del turco", nl: "Traducido del neerlandés", pl: "Traducido del polaco" },
@@ -225,6 +230,7 @@ const UI = {
     consTypes: { desportiva: "Deportiva", contratual: "Contractual", financeira: "Financiera", competitiva: "Competitiva", institucional: "Institucional", disciplinar: "Disciplinaria" },
   },
   fr: {
+    oficiais: "Ligues et Fédérations", ofTodos: "Tous", ofNoticias: "Actualités", ofComunicados: "Communiqués", ofNoticia: "Actualité", ofComunicado: "Communiqué", otherVideos: "Autres vidéos", videoHighlights: "À la une", videoHighlightsNote: "Les vidéos les plus intéressantes des dernières 24 heures",
     live: "En direct", paused: "En pause", nSources: (n) => `${n} sources`, markRead: "Tout marquer comme lu",
     pause: "Mettre en pause", resume: "Reprendre", search: "Rechercher une actualité", copy: "Copier", copied: "Copié",
     share: "Partager", viewX: "Voir sur X", trFrom: { pt: "Traduit du portugais", en: "Traduit de l'anglais", fr: "Traduit du français", es: "Traduit de l'espagnol", it: "Traduit de l'italien", de: "Traduit de l'allemand", tr: "Traduit du turc", nl: "Traduit du néerlandais", pl: "Traduit du polonais" },
@@ -267,6 +273,7 @@ const UI = {
     consTypes: { desportiva: "Sportive", contratual: "Contractuelle", financeira: "Financière", competitiva: "Compétitive", institucional: "Institutionnelle", disciplinar: "Disciplinaire" },
   },
   it: {
+    oficiais: "Leghe e Federazioni", ofTodos: "Tutti", ofNoticias: "Notizie", ofComunicados: "Comunicati", ofNoticia: "Notizia", ofComunicado: "Comunicato", otherVideos: "Altri video", videoHighlights: "In evidenza", videoHighlightsNote: "I video più interessanti delle ultime 24 ore",
     live: "In diretta", paused: "In pausa", nSources: (n) => `${n} fonti`, markRead: "Segna tutto come letto",
     pause: "Metti in pausa", resume: "Riprendi", search: "Cerca notizie", copy: "Copia", copied: "Copiato",
     share: "Condividi", viewX: "Vedi su X", trFrom: { pt: "Tradotto dal portoghese", en: "Tradotto dall'inglese", fr: "Tradotto dal francese", es: "Tradotto dallo spagnolo", it: "Tradotto dall'italiano", de: "Tradotto dal tedesco", tr: "Tradotto dal turco", nl: "Tradotto dall'olandese", pl: "Tradotto dal polacco" },
@@ -309,6 +316,7 @@ const UI = {
     consTypes: { desportiva: "Sportiva", contratual: "Contrattuale", financeira: "Finanziaria", competitiva: "Competitiva", institucional: "Istituzionale", disciplinar: "Disciplinare" },
   },
   de: {
+    oficiais: "Ligen und Verbände", ofTodos: "Alle", ofNoticias: "Nachrichten", ofComunicados: "Mitteilungen", ofNoticia: "Nachricht", ofComunicado: "Mitteilung", otherVideos: "Weitere Videos", videoHighlights: "Highlights", videoHighlightsNote: "Die interessantesten Videos der letzten 24 Stunden",
     live: "Live", paused: "Pausiert", nSources: (n) => `${n} Quellen`, markRead: "Alles als gelesen markieren",
     pause: "Pausieren", resume: "Fortsetzen", search: "Nachrichten suchen", copy: "Kopieren", copied: "Kopiert",
     share: "Teilen", viewX: "Auf X ansehen", trFrom: { pt: "Aus dem Portugiesischen übersetzt", en: "Aus dem Englischen übersetzt", fr: "Aus dem Französischen übersetzt", es: "Aus dem Spanischen übersetzt", it: "Aus dem Italienischen übersetzt", de: "Aus dem Deutschen übersetzt", tr: "Aus dem Türkischen übersetzt", nl: "Aus dem Niederländischen übersetzt", pl: "Aus dem Polnischen übersetzt" },
@@ -385,24 +393,21 @@ const COUNTRIES = {
   tr: ["Turquia", "Turkey"], sa: ["Arábia Saudita", "Saudi Arabia"], br: ["Brasil", "Brazil"], us: ["Estados Unidos", "United States"],
   eu: ["Europa", "Europe"], un: ["Internacional", "International"],
 };
-// línguas do site: o português e o inglês vêm do enriquecimento de cada notícia;
-// as quatro restantes são traduzidas automaticamente pelo servidor à medida que são pedidas
-const LANGS = [
-  { id: "pt", sigla: "PT", nome: "Português" },
-  { id: "en", sigla: "EN", nome: "English" },
-  { id: "es", sigla: "ES", nome: "Español" },
-  { id: "fr", sigla: "FR", nome: "Français" },
-  { id: "it", sigla: "IT", nome: "Italiano" },
-  { id: "de", sigla: "DE", nome: "Deutsch" },
-];
-// o site fica só em português; quem quiser outra língua usa a tradução do próprio browser (Google Tradutor).
-// O pedido de português mantém-se para os títulos que chegam noutra língua e ainda não foram traduzidos.
+// o servidor só completa os títulos em português; nas outras línguas, o que falta é traduzido no browser de quem lê
+// (tradutor.js), sem gastar memória do servidor
 const TRADUZIDAS = { pt: true };
 // o título precisa de tradução: não existe nesta língua, ou a notícia não passou pelo Gemini e o título
 // em português/inglês ainda é o original da fonte («tr» diz as línguas em que já foi traduzido)
 const precisaTrad = (it, lang) => !it.t?.[lang] || (it.raw && (lang === "pt" || lang === "en") && !it.tr?.[lang]);
 // campo de texto na língua escolhida; enquanto a tradução não chega, mostra-se o que já existe
 const emLingua = (o, lang) => o?.[lang] ?? o?.pt ?? o?.en;
+const primeiraLinha = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
+// a notícia já nasceu na língua de quem lê (a Marca em espanhol): fica o título da própria fonte, sem ida e volta pelo
+// português. Só quando é mesmo um título: curto e sem ligações
+const tituloDeOrigem = (it, lang) => {
+  const t = it.orig === lang ? primeiraLinha(it.text) : "";
+  return t.length >= 15 && t.length <= 150 && !/https?:|#|@/.test(t) ? t : null;
+};
 const ARROW = { pt: "para", en: "to", es: "a", fr: "vers", it: "a", de: "zu" };
 const MOD = {
   futsal: { pt: "Futsal", en: "Futsal", es: "Fútbol sala", fr: "Futsal", it: "Calcio a 5", de: "Futsal" },
@@ -728,6 +733,7 @@ const AUTORES_DESTAQUE = /^(lazy_banana_1636)$/i;
 
 function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, mini = false, onEscuro }) {
   const tx = VTXT[lang] || VTXT.pt;
+  const { f } = useLingua();
   const c = VCAT[v.category] || VCAT.other;
   const [falhou, setFalhou] = useState(false);
   useEffect(() => { if (!playing) setFalhou(false); }, [playing]);
@@ -757,10 +763,10 @@ function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, min
         {!playing && auto && v.embed && !v.embed.servidor ? null : playing && v.embed && falhou ? (
           // o browser não consegue tocar o vídeo aqui: abre-se o ficheiro (ou a fonte) noutro separador
           <div className="vfalha">
-            <p>Este browser não consegue tocar este vídeo aqui.</p>
+            <p>{f("Este browser não consegue tocar este vídeo aqui.")}</p>
             <p>
-              {mp4De(v) && <a className="textbtn" href={mp4De(v)} target="_blank" rel="noreferrer">Abrir o vídeo <ExternalLink size={13} /></a>}
-              {(v.reddit_url || v.video_url) && <a className="textbtn" href={v.reddit_url || v.video_url} target="_blank" rel="noreferrer">Ver na fonte <ExternalLink size={13} /></a>}
+              {mp4De(v) && <a className="textbtn" href={mp4De(v)} target="_blank" rel="noreferrer">{f("Abrir o vídeo")} <ExternalLink size={13} /></a>}
+              {(v.reddit_url || v.video_url) && <a className="textbtn" href={v.reddit_url || v.video_url} target="_blank" rel="noreferrer">{ui.viewSrc} <ExternalLink size={13} /></a>}
             </p>
           </div>
         ) : playing && v.embed ? (
@@ -775,8 +781,8 @@ function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, min
           </button>
         )}
       </div>
-      <h3 className="vtitle">{titulo}</h3>
-      {(v.player || v.minute) && <p className="vsub">{v.player}{v.player && v.minute ? " " : ""}{v.minute ? `${v.minute}'` : ""}{v.opponent ? <span className="muted"> · vs {v.opponent}</span> : null}</p>}
+      <h3 className="vtitle" translate={v.teams ? "no" : undefined}>{titulo}</h3>
+      {(v.player || v.minute) && <p className="vsub" translate="no">{v.player}{v.player && v.minute ? " " : ""}{v.minute ? `${v.minute}'` : ""}{v.opponent ? <span className="muted"> · vs {v.opponent}</span> : null}</p>}
       {v.teams && v.title && <p className="vorig" title={v.title}>{v.title}</p>}
       <div className="vmeta">
         {v.competition && !mini && <span className="muted">{v.competition}</span>}
@@ -839,7 +845,7 @@ const toneOf = (s) => s.tom || TIPO_TOM[s.tipo] || "neutra";
 function Crest({ e, theme, size = 34 }) {
   const [bad, setBad] = useState(false);
   const src = theme === "dark" && e.logoDark ? e.logoDark : e.logo;
-  if (!src || bad) return <span className="crest-txt">{e.nome}</span>;
+  if (!src || bad) return <span className="crest-txt" translate="no">{e.nome}</span>;
   return <img className="crest" src={src} alt={e.nome} title={e.nome} width={size} height={size} loading="lazy" onError={() => setBad(true)} />;
 }
 function Crests({ eq, theme, lang }) {
@@ -878,8 +884,12 @@ function Ficha({ f, lang, ui }) {
   );
 }
 
+// O título com os nomes destacados. Os nomes levam translate="no", para o tradutor do browser não os mudar, e a chave de
+// cada pedaço leva o texto: quando ele muda, o pedaço é novo (o tradutor do browser deixava lá o antigo)
 function Rich({ text }) {
-  return text.split(/==(.+?)==/g).map((p, i) => (i % 2 ? <mark key={i} className="hl">{p}</mark> : <span key={i}>{p}</span>));
+  return text.split(/==(.+?)==/g).map((p, i) => (i % 2
+    ? <mark key={`${i}:${p}`} className="hl" translate={nomeFixo(p) ? "no" : undefined}>{p}</mark>
+    : <span key={`${i}:${p}`}>{pedacos(p).map((x, j) => (x.fixo ? <span key={j} translate="no">{x.t}</span> : x.t))}</span>));
 }
 
 // fontes que confirmaram a notícia depois de quem a deu primeiro: bandeira, nome e quando confirmaram
@@ -957,7 +967,7 @@ const CSS = `
 .apito .ctrls{display:flex;align-items:center;justify-content:flex-end;gap:8px;justify-self:end}
 .apito .barl .status{display:block;max-width:100%}
 @media(max-width:480px){.apito .brand b{font-size:26px} .apito .brandbtn{gap:6px} .apito .tagline{font-size:11.5px;margin-right:0;letter-spacing:-.01em} .apito .brand .logo{width:28px;height:28px}
-  .apito .bar{gap:4px;grid-template-columns:14px minmax(0,1fr) auto} .apito .barl .status{font-size:0;gap:0} .apito .ctrls{gap:4px} .apito .ctrls .icon-btn{width:32px;height:32px}}
+  .apito .bar{gap:4px;grid-template-columns:14px minmax(0,1fr) auto} .apito .barl .status{font-size:0;gap:0} .apito .ctrls{gap:4px} .apito .ctrls .icon-btn{width:32px;height:32px} .apito .ctrls .lingbtn{width:auto;padding:0 7px} .apito .lingbtn svg{display:none}}
 .apito .search{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--raise);width:230px;color:var(--muted)}
 .apito .search input{border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;outline:none;width:100%}
 .apito .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--raise)}
@@ -996,10 +1006,14 @@ const CSS = `
 @media(min-width:1000px){.apito .layout.res{grid-template-columns:minmax(0,1fr) 360px}}
 .apito .layout.one{grid-template-columns:minmax(0,1fr)}
 .apito .settings{position:relative}
+.apito .lingbtn{width:auto;min-width:34px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700}
+.apito .lingnota{text-align:center;margin:0 auto 12px}
 .apito .settings .backdrop{position:fixed;inset:0;z-index:40}
 .apito .settings .menu{position:absolute;top:calc(100% + 8px);right:0;z-index:41;width:min(320px,calc(100vw - 32px));
   max-height:min(70vh,560px);overflow:auto;background:var(--raise);border:1px solid var(--line);border-radius:12px;
   padding:14px;box-shadow:0 14px 40px rgba(0,0,0,.28)}
+.apito .settings .lingmenu{width:min(260px,calc(100vw - 32px))} .apito .lingmenu p{margin:10px 0 0;line-height:1.35}
+@media (max-width:640px){.apito .settings .lingmenu{right:-72px}}
 .apito .settings .menu .panel{position:static}
 .apito .menusep{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 .apito .brand .logo{flex:none}
@@ -1520,6 +1534,7 @@ const modDoItem = (it) => {
 
 function EfemeridesView({ dados, lang, theme, query }) {
   const tx = EFTXT[lang] || EFTXT.pt;
+  const { f, tr } = useLingua();
   const [tipo, setTipo] = useState("todos");
   const [abertos, setAbertos] = useState({});
   const q = query.trim().toLowerCase();
@@ -1567,7 +1582,7 @@ function EfemeridesView({ dados, lang, theme, query }) {
                     {it.nome ? (
                       <p><span className="eftag">{it.tipo === "nascimento" ? tx.born : tx.died}</span> <b>{it.nome}</b>{it.portugues && <> <Flag code="pt" lang={lang} /></>}{it.desc && <span className="muted"> — {it.desc}</span>}</p>
                     ) : (
-                      <p>{it.tipo !== "acontecimento" && <span className="eftag">{it.tipo === "nascimento" ? tx.born : tx.died}</span>} {it.texto}{it.portugues && <> <Flag code="pt" lang={lang} /></>}{it.claude && <> <span className="chip efclaude" title={`Encontrado na web pela pesquisa ${(it.motores || [it.motor]).map((x) => `do ${MOTOR_EF[x]?.[1] || x}`).join(" e ")}`}>pesquisa {(it.motores || [it.motor]).map((x) => MOTOR_EF[x]?.[0] || x).join(" + ")}</span></>}</p>
+                      <p>{it.tipo !== "acontecimento" && <span className="eftag">{it.tipo === "nascimento" ? tx.born : tx.died}</span>} {tr(it.texto, it.claude ? "pt" : it.lang || lang)}{it.portugues && <> <Flag code="pt" lang={lang} /></>}{it.claude && <> <span className="chip efclaude" title={f("Encontrado na web pela pesquisa: {motor}", { motor: (it.motores || [it.motor]).map((x) => MOTOR_EF[x]?.[1] || x).join(" + ") })}>{f("pesquisa {motor}", { motor: (it.motores || [it.motor]).map((x) => MOTOR_EF[x]?.[0] || x).join(" + ") })}</span></>}</p>
                     )}
                   </div>
                   {it.link && <a className="textbtn" href={it.link} target="_blank" rel="noreferrer" title={it.link} style={{ textDecoration: "none" }}><ExternalLink size={13} /></a>}
@@ -1577,9 +1592,9 @@ function EfemeridesView({ dados, lang, theme, query }) {
                 <li key={j.id} className="efitem ef-jogo">
                   <span className="efliga">{quando(j)}<Flag code={j.bandeira} lang={lang} /> {lang === "pt" ? j.liga : j.liga_en || j.liga}{j.fase && !/^\d{4}/.test(j.fase) ? ` · ${j.fase}` : ""}</span>
                   <div className="efres">
-                    <span className="efteam h">{j.casa}{j.logoCasa && <Crest e={{ nome: j.casa, logo: j.logoCasa }} theme={theme} size={22} />}</span>
+                    <span className="efteam h" translate="no">{j.casa}{j.logoCasa && <Crest e={{ nome: j.casa, logo: j.logoCasa }} theme={theme} size={22} />}</span>
                     <b>{j.hs}–{j.as}</b>
-                    <span className="efteam">{j.logoFora && <Crest e={{ nome: j.fora, logo: j.logoFora }} theme={theme} size={22} />}{j.fora}</span>
+                    <span className="efteam" translate="no">{j.logoFora && <Crest e={{ nome: j.fora, logo: j.logoFora }} theme={theme} size={22} />}{j.fora}</span>
                   </div>
                   {j.penaltis && <span className="muted efpen">({j.penaltis} {tx.pens})</span>}
                   {j.golos?.length > 0 && <p className="efgolos muted">{j.golos.map((x) => `${x.quem || "?"} ${x.min}`).join(" · ")}</p>}
@@ -1602,7 +1617,14 @@ export default function App() {
   const [theme, setTheme] = useState(() =>
     typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
   );
-  const [lang] = useState("pt");
+  const [lang, setLang] = useState(lerLingua);
+  const [menuLingua, setMenuLingua] = useState(false);
+  const escolherLingua = (l) => { setLang(l); guardarLingua(l); setMenuLingua(false); };
+  // as traduções das notícias, feitas neste browser; o contador obriga a página a mostrar as que acabaram de chegar
+  const [, setChegaram] = useState(0);
+  const tradutorRef = useRef(null);
+  tradutorRef.current ||= criarTradutor({ avisar: () => setChegaram((n) => n + 1) });
+  const tradutor = tradutorRef.current;
   const [section, setSection] = useState("destaque");
   const [items, setItems] = useState([]);
   const [conn, setConn] = useState("a ligar"); // ligação do browser ao servidor
@@ -1948,9 +1970,24 @@ export default function App() {
     traduz("tudo", [it], { parado: false });
   };
 
-  const ui = UI[lang];
-  const T = (it) => emLingua(it.t, lang) || ""; // título na língua escolhida
-  const B = (it) => emLingua(it.b, lang) || []; // pontos na língua escolhida
+  const ui = useMemo(() => ({ ...UI.pt, ...UI[lang] }), [lang]);
+  const f = (t, v) => frase(lang, t, v);
+  const tr = (texto, de) => (lang === "pt" ? texto : tradutor.texto(texto, lang, de)); // texto de uma fonte, na língua escolhida
+  // título e pontos na língua escolhida. Em português vêm do servidor; nas outras línguas, o que a notícia não trouxer é
+  // traduzido aqui, só para o que está no ecrã
+  const T = (it) => {
+    if (lang === "pt" || !precisaTrad(it, lang)) return emLingua(it.t, lang) || "";
+    // por tratar pela IA: parte-se do original, a não ser que não se saiba a língua dele e já haja título em português
+    const doOriginal = it.raw && !(it.tr?.pt && !/^[a-z]{2}$/.test(it.orig || ""));
+    return tituloDeOrigem(it, lang) || (doOriginal ? tr(primeiraLinha(it.text) || it.t?.pt || "", it.orig) : tr(emLingua(it.t, "pt") || "", "pt"));
+  };
+  const B = (it, quantos) => (lang === "pt" || it.b?.[lang] ? emLingua(it.b, lang) || [] : (it.b?.pt || []).slice(0, quantos).map((b) => tr(b, "pt")));
+  // o texto de uma notícia para a arrumar nas colunas (sempre em português) e para a pesquisa (também na língua
+  // escolhida), sem mandar traduzir o que não está no ecrã
+  const emPt = (it) => [emLingua(it.t, "pt") || "", ...(emLingua(it.b, "pt") || [])];
+  const paraPesquisa = (it) => (lang === "pt" ? emPt(it) : [...emPt(it), it.t?.[lang], ...emPt(it).map((x) => tradutor.jaTem(x, lang)), tradutor.jaTem(primeiraLinha(it.text), lang)].filter(Boolean));
+  useEffect(() => { tradutor.seguir(); }); // depois de cada desenho, pede o que ficou por traduzir
+  const lingua = { lang, locale: ui.locale, f, tr };
   const live = !paused && conn === "ok" && xStatus === "ligado";
 
   const flush = () => {
@@ -1983,7 +2020,7 @@ export default function App() {
     const grande = doClube.find((p) => PAIS_COL[p]);
     if (grande) return PAIS_COL[grande];
     if (it.cats?.some((c) => c === "porto" || c === "sporting" || c === "benfica")) return "pt";
-    const texto = `${T(it)} ${B(it).join(" ")} ${it.text || ""}`;
+    const texto = `${emPt(it).join(" ")} ${it.text || ""}`;
     const peloTexto = paisPeloTexto(texto);
     if (peloTexto) return peloTexto;
     if (doClube.length) return "mundo"; // só clubes de outros países
@@ -2012,7 +2049,7 @@ export default function App() {
     if (!query.trim()) return true;
     const q = query.trim().toLowerCase();
     const s = srcOf(it);
-    return strip([T(it), ...B(it), s.name, s.handle].join(" ")).toLowerCase().includes(q);
+    return strip([...paraPesquisa(it), s.name, s.handle].join(" ")).toLowerCase().includes(q);
   };
 
   const visible = useMemo(() => {
@@ -2197,12 +2234,12 @@ export default function App() {
     const t = minuto * 60000;
     const nota = (it) => (it.imp || 0) * 3 + Math.min(4, it.also?.length || 0) * 2 + (it.hot ? 3 : 0) - ((t - it.ts) / 3600e3) * 0.25;
     return COLS.flatMap((c) => (colunas[c.id] || []).map((it) => ({ it, col: c })))
-      .filter(({ it }) => t - it.ts < 18 * 3600e3 && T(it))
+      .filter(({ it }) => t - it.ts < 18 * 3600e3 && emPt(it)[0])
       .sort((a, b) => nota(b.it) - nota(a.it))
       .slice(0, 5);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colunas, minuto, lang]);
-  const dataHoje = (([p, ...r]) => p.toUpperCase() + r.join(""))(new Date(now).toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Lisbon" }));
+  const dataHoje = (([p, ...r]) => p.toUpperCase() + r.join(""))(new Date(now).toLocaleDateString(ui.locale, { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Lisbon" }));
   // a manchete escolhida no «Hoje no VAR» (por omissão, a mais recente) e as imagens que não carregaram. Cada imagem
   // tenta-se por esta ordem (sem «Referer», como as ligações para fora):
   // 1) a que veio no feed da notícia, que o browser vai buscar diretamente ao site dela, sem passar pelo servidor;
@@ -2541,6 +2578,7 @@ export default function App() {
   );
 
   return (
+    <LinguaCtx.Provider value={lingua}>
     <div className="apito" data-theme={theme}>
       <style>{CSS + PT_CSS + DIST_CSS}</style>
 
@@ -2567,6 +2605,27 @@ export default function App() {
               </button>
             </div>
             <div className="ctrls">
+              <div className="settings">
+                <button className="icon-btn lingbtn" onClick={() => setMenuLingua((v) => !v)} aria-expanded={menuLingua} aria-label={`${ui.langLabel}: ${LANGS.find((l) => l.id === lang).nome}`} title={ui.langLabel} translate="no">
+                  <Languages size={15} /><span>{lang.toUpperCase()}</span>
+                </button>
+                {menuLingua && (
+                  <>
+                    <div className="backdrop" onClick={() => setMenuLingua(false)} aria-hidden="true" />
+                    <div className="menu lingmenu" role="dialog" aria-label={ui.langLabel}>
+                      <ul className="srclist plain" translate="no">
+                        {LANGS.map((l) => (
+                          <li key={l.id}><button className="srcrow" lang={l.locale} aria-pressed={lang === l.id} onClick={() => escolherLingua(l.id)}><span className="box">{lang === l.id && <Check size={12} strokeWidth={3} />}</span><span className="nm">{l.nome}</span></button></li>
+                        ))}
+                      </ul>
+                      {lang !== "pt" && <p className="muted small">{f(tradutor.emPausa()
+                        ? "O Google Tradutor não está a responder: as notícias ficam na língua em que estão. Podes usar o «Traduzir página» do teu browser."
+                        : "Os menus estão traduzidos; as notícias passam pelo Google Tradutor à medida que aparecem no ecrã.")}</p>}
+                      <p className="muted small">{f("Outra língua? Usa o «Traduzir página» do teu browser.")}</p>
+                    </div>
+                  </>
+                )}
+              </div>
               <button className="icon-btn" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                 aria-label={theme === "dark" ? ui.toLight : ui.toDark} title={theme === "dark" ? ui.toLight : ui.toDark}>
                 {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
@@ -2596,7 +2655,7 @@ export default function App() {
           </div>
           <nav className="tabs" aria-label={ui.sectionsLabel}>
             {CATS.filter((c) => !c.semBarra).map((c) => (
-              <button key={c.id} className={`tab ${c.hl ? `hl hl-${c.hl}` : ""}${c.sep ? " sep" : ""}`} aria-pressed={section === c.id} onClick={(e) => { setSection(c.id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }}
+              <button key={c.id} className={`tab ${c.hl ? `hl hl-${c.hl}` : ""}${c.sep ? " sep" : ""}`} aria-pressed={section === c.id} translate={c.club ? "no" : undefined} onClick={(e) => { setSection(c.id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }}
                 style={c.club ? { "--tabc": `var(--${c.id})` } : undefined}>
                 {emLingua(c, lang)}
                 {unreadBy[c.id] > 0 && <span className="count">{unreadBy[c.id]}</span>}
@@ -2661,11 +2720,11 @@ export default function App() {
                                   onClick={() => { setJogoSel(sel === b.key ? null : b.key); setNGrelha(12); }}>
                                   <span className="lcomp">{sc ? <><Flag code={topicOf(it)} lang={lang} /> {leagueName(it.liga) || sc.comp}</> : b.comp || ui.otherVideos}</span>
                                   <span className="lrow">
-                                    <span className="lteam">{(it?.equipas || b.equipas)?.[0]?.logo && <Crest e={(it?.equipas || b.equipas)[0]} theme={theme} size={18} />}{sc ? sc.h : b.h}</span>
+                                    <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[0]?.logo && <Crest e={(it?.equipas || b.equipas)[0]} theme={theme} size={18} />}{sc ? sc.h : b.h}</span>
                                     {placar && <b translate="no">{placar.hs}</b>}
                                   </span>
                                   <span className="lrow">
-                                    <span className="lteam">{(it?.equipas || b.equipas)?.[1]?.logo && <Crest e={(it?.equipas || b.equipas)[1]} theme={theme} size={18} />}{sc ? sc.a : b.a}</span>
+                                    <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[1]?.logo && <Crest e={(it?.equipas || b.equipas)[1]} theme={theme} size={18} />}{sc ? sc.a : b.a}</span>
                                     {placar && <b translate="no">{placar.as}</b>}
                                   </span>
                                   <span className="lfoot">
@@ -2681,8 +2740,8 @@ export default function App() {
                           {escondidos > 0 && (
                             <li>
                               <button className="lcard jvall" onClick={() => { setSection("distritais"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                                <span className="lcomp">Distritais</span>
-                                <span className="lrow"><span className="lteam">Ver mais {escondidos} {escondidos === 1 ? "jogo" : "jogos"} em direto</span></span>
+                                <span className="lcomp">{emLingua(CAT.distritais, lang)}</span>
+                                <span className="lrow"><span className="lteam">{f(escondidos === 1 ? "Ver mais {n} jogo em direto" : "Ver mais {n} jogos em direto", { n: escondidos })}</span></span>
                               </button>
                             </li>
                           )}
@@ -2698,8 +2757,8 @@ export default function App() {
                             <li key={`${z.casa}|${z.fora}|${z.inicio}`}>
                               <div className="lcard next">
                                 <span className="lcomp">{new Date(z.inicio).toLocaleString(ui.locale, { weekday: "short", hour: "2-digit", minute: "2-digit" })}{z.qualificador ? ` · ${z.qualificador}` : ""}</span>
-                                <span className="lrow"><span className="lteam">{z.casa}</span></span>
-                                <span className="lrow"><span className="lteam">{z.fora}</span></span>
+                                <span className="lrow"><span className="lteam" translate="no">{z.casa}</span></span>
+                                <span className="lrow"><span className="lteam" translate="no">{z.fora}</span></span>
                                 <span className="lfoot"><Tv tv={z} /></span>
                               </div>
                             </li>
@@ -2753,9 +2812,9 @@ export default function App() {
                   const fontesImg = imagensDe(sel.it);
                   const semImg = falhas >= fontesImg.length;
                   return (
-                    <section className="hoje" aria-label="Hoje no VAR">
+                    <section className="hoje" aria-label={f("Hoje no VAR")}>
                       <div className="hojecab">
-                        <h2 className="vdesth">Hoje no VAR</h2>
+                        <h2 className="vdesth">{f("Hoje no VAR")}</h2>
                         <span className="hojedata">{dataHoje}</span>
                       </div>
                       <div className="hojegrid">
@@ -2764,11 +2823,11 @@ export default function App() {
                           <span className="hojefoto-txt">
                             <span className="hojefoto-tit"><Rich text={T(sel.it)} /></span>
                             <span className="mmeta"><Flag code={sel.col.pais} lang={lang} /> {srcName(srcOf(sel.it))} · <span translate="no">{agoText(sel.it.ts, now, ui)}</span>{sel.it.also?.length > 0 && <> · {ui.nConfirms(sel.it.also.length)}</>}</span>
-                            {postUrl(sel.it) && <a className="hojeler" href={postUrl(sel.it)} target="_blank" rel="noreferrer" onClick={() => markRead(sel.it.id)}>Ler a peça em {srcName(srcOf(sel.it))} <ExternalLink size={14} /></a>}
+                            {postUrl(sel.it) && <a className="hojeler" href={postUrl(sel.it)} target="_blank" rel="noreferrer" onClick={() => markRead(sel.it.id)}>{f("Ler a peça em {fonte}", { fonte: srcName(srcOf(sel.it)) })} <ExternalLink size={14} /></a>}
                           </span>
                         </div>
                         <div className="manchetes">
-                          <p className="vheroeti">Últimas Manchetes</p>
+                          <p className="vheroeti">{f("Últimas Manchetes")}</p>
                           <ol>
                             {manchetes.map(({ it, col }, i) => (
                               <li key={it.id} className={`${it.unread ? "unread" : ""}${sel.it.id === it.id ? " on" : ""}`}>
@@ -2782,11 +2841,11 @@ export default function App() {
                                     </span>
                                   </span>
                                 </button>
-                                {postUrl(it) && <a className="mver" href={postUrl(it)} target="_blank" rel="noreferrer" onClick={() => markRead(it.id)} title={`Ler a peça em ${srcName(srcOf(it))}`}><ExternalLink size={13} /> Ler</a>}
+                                {postUrl(it) && <a className="mver" href={postUrl(it)} target="_blank" rel="noreferrer" onClick={() => markRead(it.id)} title={f("Ler a peça em {fonte}", { fonte: srcName(srcOf(it)) })}><ExternalLink size={13} /> {f("Ler")}</a>}
                               </li>
                             ))}
                           </ol>
-                          <button className="textbtn mronda" onClick={() => document.getElementById("ronda")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Todas as notícias <ArrowDown size={14} /></button>
+                          <button className="textbtn mronda" onClick={() => document.getElementById("ronda")?.scrollIntoView({ behavior: "smooth", block: "start" })}>{f("Todas as notícias")} <ArrowDown size={14} /></button>
                         </div>
                       </div>
                     </section>
@@ -2809,11 +2868,11 @@ export default function App() {
                                 <li key={it.id} id={`c-${it.id}`} className={`citem ${it.hot ? "hot" : ""} ${it.unread ? "unread" : ""} ${it.fresh ? "fresh" : ""}`} onClick={() => { markRead(it.id); traduzAoAbrir(it); }}>
                                   <div className="cmeta">
                                     <Flag code={flagOf(it)} lang={lang} title={ui.fromTitle} />
-                                    <span className="src">{srcName(s)}</span>
+                                    <span className="src" translate="no">{srcName(s)}</span>
                                     <span className="muted ctime" translate="no">{agoText(it.ts, now, ui)}</span>
                                   </div>
                                   <h3 className="ctitle"><Rich text={T(it)} /></h3>
-                                  {B(it)[0] && <p className="cbul"><Rich text={B(it)[0]} /></p>}
+                                  {B(it, 1)[0] && <p className="cbul"><Rich text={B(it, 1)[0]} /></p>}
                                   <div className="cacts">
                                     {it.hot && <span className="chip hot">{ui.hot}</span>}
                                     {it.mod && <span className="chip mod">{modName(it.mod, lang) || it.mod}</span>}
@@ -2865,19 +2924,19 @@ export default function App() {
                         const n = ofN[g.id] || 15;
                         return (
                           <section key={g.id} className="col">
-                            <h2 className="colh"><Flag code={g.pais} lang={lang} /> {g.nome}</h2>
+                            <h2 className="colh"><Flag code={g.pais} lang={lang} /> {g.pais && g.pais !== "un" ? countryName(g.pais, lang) : g.nome}</h2>
                             {daCol.length === 0 ? <p className="cempty">{ui.colEmpty}</p> : (
                               <ul className="clist" aria-live="polite">
                                 {daCol.slice(0, n).map((x) => (
                                   <li key={x.id} className={`citem oitem ${now - (x.vistoEm || 0) < 3000 ? "fresh" : ""}`}>
                                     <div className="cmeta">
-                                      <span className="src">{x.org}</span>
+                                      <span className="src" translate="no">{x.org}</span>
                                       <span className={`chip otipo ${x.tipo}`}>{x.tipo === "comunicado" ? ui.ofComunicado : ui.ofNoticia}</span>
                                       {x.pdf && <span className="chip opdf" translate="no">PDF</span>}
                                       <span className="muted ctime" translate="no" title={new Date(x.ts).toLocaleString(ui.locale)}>{quando(x)}</span>
                                     </div>
                                     <h3 className="ctitle">
-                                      <a href={x.url} target="_blank" rel="noreferrer" title={x.titulo_pt ? x.titulo : undefined}>{x.titulo_pt || x.titulo}</a>
+                                      <a href={x.url} target="_blank" rel="noreferrer" title={x.titulo_pt || lang !== "pt" ? x.titulo : undefined}>{lang === "pt" ? x.titulo_pt || x.titulo : tr(x.titulo, x.lang || "pt")}</a>
                                     </h3>
                                   </li>
                                 ))}
@@ -2896,7 +2955,7 @@ export default function App() {
             ) : section === "distritais" ? (
               <Distritais API={API} now={now} query={query} escolha={distEscolha} setEscolha={escolherDist} />
             ) : FERRAMENTAS.has(section) ? (
-              <Suspense fallback={<p className="empty">A abrir…</p>}><Glossario API={API} query={query} modo={section} jogos={jogosPreparar} abrirGlossario={abrirGlossario} /></Suspense>
+              <Suspense fallback={<p className="empty">{f("A abrir…")}</p>}>{lang !== "pt" && <p className="muted small lingnota">{f("Esta ferramenta é para escrever em português e só existe em português.")}</p>}<div lang="pt-PT" translate={section === "preparar" ? undefined : "no"}><Glossario API={API} query={query} modo={section} jogos={jogosPreparar} abrirGlossario={abrirGlossario} /></div></Suspense>
             ) : section === "efemerides" ? (
               <EfemeridesView dados={efem} lang={lang} theme={theme} query={query} />
             ) : visible.length === 0 ? (
@@ -2921,7 +2980,7 @@ export default function App() {
                       <article className="body" onClick={() => { markRead(it.id); traduzAoAbrir(it); }}>
                         <div className="mrow">
                           <Flag code={flagOf(it)} lang={lang} title={ui.fromTitle} />
-                          <span className="src">{srcName(s)}</span>
+                          <span className="src" translate="no">{srcName(s)}</span>
                           {it.via && <span className="muted">{it.via}</span>}
                           {it.also?.length > 0
                             ? <span className="chip first" title={ui.confirmed(it.also.length + 1)}>{ui.gaveFirst}</span>
@@ -2998,5 +3057,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </LinguaCtx.Provider>
   );
 }

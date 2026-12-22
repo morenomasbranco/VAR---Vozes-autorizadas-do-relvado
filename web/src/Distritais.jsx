@@ -9,6 +9,7 @@
 const logoSrc = (u) => (u && u.startsWith("/") ? (import.meta.env.VITE_API_URL || "") + u : u);
 const escondeImg = (e) => { e.currentTarget.style.display = "none"; };
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLingua } from "./linguas.js";
 
 // abaixo da II Liga: as provas das associações (de qualquer modalidade) e, da FPF, a Liga 3, o Campeonato de
 // Portugal e o dos Açores. As provas regionais que chegaram como da FPF (pelo Sofascore) contam pelo nível ou pelo nome
@@ -40,11 +41,11 @@ export const naEscolha = (j, e) => (e.org === TODAS || j.org === e.org) && (e.co
 const grupoDoTexto = (t) => (/liga 3/i.test(t) ? "liga3" : /campeonato de portugal/i.test(t) ? "cp" : /campeonato (de futebol )?dos a[cç]ores/i.test(t) ? "acores" : null);
 const NOMES_GRUPO = { fpf: "FPF", canal11: "Canal 11" };
 const videoDistrital = (v) => String(v.org || "").startsWith("af-") || !grupoDoTexto(v.titulo || "");
-const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const POR_VEZ = 60;
 
 // a escolha da associação e da competição, os jogos em direto e as transmissões do YouTube
 function FaixasDaBase({ API, agora, orgs = [], escolha, setEscolha }) {
+  const { f } = useLingua();
   const [jogos, setJogos] = useState(null); // os jogos de hoje das distritais (só se mostram os que estão em direto)
   const [yt, setYt] = useState(null);
   const [provas, setProvas] = useState({}); // associação → as competições dela
@@ -71,8 +72,8 @@ function FaixasDaBase({ API, agora, orgs = [], escolha, setEscolha }) {
   const nomeDe = (k) => orgs.find((o) => o.key === k)?.nome || NOMES_GRUPO[k] || (jogos || []).find((j) => j.org === k)?.orgNome || k;
   // as associações por ordem alfabética (a escolhida aparece sempre, mesmo antes de a lista chegar)
   const aEscolher = [...orgs, ...(org === TODAS || orgs.some((o) => o.key === org) ? [] : [{ key: org, nome: nomeDe(org) }])].sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
-  const nVivos = (f) => vivos.filter(f).length;
-  const rotulo = (nome, n) => (n ? `${nome} · ${n} em direto` : nome);
+  const nVivos = (quais) => vivos.filter(quais).length;
+  const rotulo = (nome, n) => (n ? `${nome} · ${f("{n} em direto", { n })}` : nome);
   // as competições: as que o site conhece e as que têm jogos hoje, com as que estão em direto primeiro
   const comps = org === TODAS ? [] : [...new Map([...(provas[org] || []), ...(jogos || []).filter((j) => j.org === org).map((j) => ({ id: j.comp, nome: j.compNome }))].map((c) => [c.id, c])).values()]
     .map((c) => ({ ...c, n: nVivos((j) => j.comp === c.id) })).sort((a, b) => !!b.n - !!a.n);
@@ -89,23 +90,23 @@ function FaixasDaBase({ API, agora, orgs = [], escolha, setEscolha }) {
   if (!jogos && !yt) return null;
   return (
     <>
-      <div className="descolha" role="group" aria-label="Resultados que queres ver">
-        <label>Associação
+      <div className="descolha" role="group" aria-label={f("Resultados que queres ver")}>
+        <label>{f("Associação")}
           <select value={org} onChange={(e) => setEscolha({ org: e.target.value, comp: TODAS })}>
-            <option value={TODAS}>{rotulo("Todas as associações", vivos.length)}</option>
-            {aEscolher.map((o) => <option key={o.key} value={o.key}>{rotulo(o.nome, nVivos((j) => j.org === o.key))}</option>)}
+            <option value={TODAS}>{rotulo(f("Todas as associações"), vivos.length)}</option>
+            {aEscolher.map((o) => <option key={o.key} value={o.key} translate="no">{rotulo(o.nome, nVivos((j) => j.org === o.key))}</option>)}
           </select>
         </label>
-        <label>Competição
+        <label>{f("Competição")}
           <select value={comps.some((c) => c.id === comp) ? comp : TODAS} disabled={org === TODAS} onChange={(e) => setEscolha({ org, comp: e.target.value })}>
-            <option value={TODAS}>{org === TODAS ? "Escolhe primeiro a associação" : "Todas as competições"}</option>
+            <option value={TODAS}>{f(org === TODAS ? "Escolhe primeiro a associação" : "Todas as competições")}</option>
             {comps.map((c) => <option key={c.id} value={c.id}>{rotulo(c.nome, c.n)}</option>)}
           </select>
         </label>
-        {org !== TODAS && <button className="textbtn" onClick={() => setEscolha({ org: TODAS, comp: TODAS })}>Limpar</button>}
+        {org !== TODAS && <button className="textbtn" onClick={() => setEscolha({ org: TODAS, comp: TODAS })}>{f("Limpar")}</button>}
       </div>
       {jogos && <JogosDaBase jogos={ver} porComecar={porComecar} titulo={org === TODAS ? null : nomeDe(org)} />}
-      {yt && <DiretosYoutube itens={videosVer} d={yt} agora={agora} nomeDe={nomeDe} titulo={org === TODAS ? "Canais das associações, do Canal 11 e da FPF" : nomeDe(org)} />}
+      {yt && <DiretosYoutube itens={videosVer} d={yt} agora={agora} nomeDe={nomeDe} titulo={org === TODAS ? f("Canais das associações, do Canal 11 e da FPF") : nomeDe(org)} />}
     </>
   );
 }
@@ -115,35 +116,37 @@ const Separador = ({ nome, video }) => <li className={`dsep ${video ? "v" : ""}`
 
 // os jogos em direto, ao centro, com o nome da associação por cima dos jogos dela
 function JogosDaBase({ jogos, porComecar, titulo }) {
+  const { f } = useLingua();
   const [quantos, setQuantos] = useState(POR_VEZ);
   const grupos = new Map();
   for (const j of jogos.slice(0, quantos)) { const k = j.orgNome || j.org; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(j); }
   return (
-    <section className="livebar jv dbase" aria-label="Jogos das distritais em direto">
+    <section className="livebar jv dbase" aria-label={f("Jogos das distritais em direto")}>
       <div className="livehead">
-        <span className={`pulse ${jogos.length ? "" : "off"}`}><i />{jogos.length ? `Em direto · ${plural(jogos.length, "jogo", "jogos")}` : "Em direto"}</span>
+        <span className={`pulse ${jogos.length ? "" : "off"}`}><i />{f("Em direto")}{jogos.length ? ` · ${f(jogos.length === 1 ? "{n} jogo" : "{n} jogos", { n: jogos.length })}` : ""}</span>
         {titulo && <span className="muted small">{titulo}</span>}
       </div>
       {jogos.length === 0 && (
         <p className="cempty jvhint">
-          {titulo ? "Nenhum jogo em direto nesta escolha." : "Neste momento não há jogos das distritais em direto."}
-          {porComecar.length > 0 && ` Hoje ainda ${porComecar.length === 1 ? "começa um" : `começam ${porComecar.length}`}, ${porComecar.length === 1 ? "" : "o primeiro "}às ${hhmm(porComecar[0].inicio)}.`}
+          {f(titulo ? "Nenhum jogo em direto nesta escolha." : "Neste momento não há jogos das distritais em direto.")}
+          {porComecar.length > 0 && ` ${f(porComecar.length === 1 ? "Hoje ainda começa um, às {hora}." : "Hoje ainda começam {n}, o primeiro às {hora}.", { n: porComecar.length, hora: hhmm(porComecar[0].inicio) })}`}
         </p>
       )}
       {[...grupos].map(([nome, l]) => (
         <div key={nome} className="dgrupo">
-          {!titulo && <h3 className="dgrupo-t">{nome}</h3>}
+          {!titulo && <h3 className="dgrupo-t" translate="no">{nome}</h3>}
           <ul className="dgrelha">{l.map((j) => <li key={j.id}><CartaoJogo j={j} /></li>)}</ul>
         </div>
       ))}
-      {jogos.length > quantos && <p className="jvhint"><button className="textbtn" onClick={() => setQuantos((n) => n + POR_VEZ)}>Ver mais jogos ({jogos.length - quantos})</button></p>}
+      {jogos.length > quantos && <p className="jvhint"><button className="textbtn" onClick={() => setQuantos((n) => n + POR_VEZ)}>{f("Ver mais jogos")} ({jogos.length - quantos})</button></p>}
     </section>
   );
 }
 
 function CartaoJogo({ j }) {
+  const { f } = useLingua();
   const equipa = (nome, logo, golos) => (
-    <span className="lrow"><span className="lteam">{logo && <img className="dlogo" src={logoSrc(logo)} alt="" loading="lazy" onError={escondeImg} />}{nome}</span>{j.hs != null && j.as != null && <b translate="no">{golos}</b>}</span>
+    <span className="lrow"><span className="lteam" translate="no">{logo && <img className="dlogo" src={logoSrc(logo)} alt="" loading="lazy" onError={escondeImg} />}{nome}</span>{j.hs != null && j.as != null && <b translate="no">{golos}</b>}</span>
   );
   const ultimo = j.golos?.at?.(-1)?.marcador;
   return (
@@ -152,7 +155,7 @@ function CartaoJogo({ j }) {
       {equipa(j.casa, j.logoCasa, j.hs)}
       {equipa(j.fora, j.logoFora, j.as)}
       <span className="lfoot">
-        <span className={`lmin ${j.estado === "intervalo" ? "pausa" : ""}`} translate="no">{j.estado === "intervalo" ? "Intervalo" : j.min?.texto || "Em direto"}</span>
+        <span className={`lmin ${j.estado === "intervalo" ? "pausa" : ""}`} translate="no">{j.estado === "intervalo" ? f("Intervalo") : j.min?.texto || f("Em direto")}</span>
         {ultimo && <span className="lult" title={ultimo}>⚽ {ultimo}</span>}
       </span>
     </div>
@@ -170,20 +173,21 @@ function ecraInteiro(el) {
 // por cima da faixa: a faixa reordena-se de 30 em 30 s, e um vídeo dentro de um cartão que muda de lugar seria
 // recarregado (e sairia do ecrã inteiro).
 function DiretosYoutube({ itens, d, agora, titulo, nomeDe }) {
+  const { f, locale } = useLingua();
   const [aTocar, setATocar] = useState(null); // a transmissão que está a tocar (o objeto, para continuar mesmo que saia da lista)
   const ref = useRef(null);
   const palco = useRef(null);
   // agendado: a hora, e o dia quando não é hoje
-  const quandoComeca = (t) => (diaDe(t) === diaDe(agora) ? `Hoje, ${hhmm(t)}` : new Date(t).toLocaleString("pt-PT", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }));
+  const quandoComeca = (t) => (diaDe(t) === diaDe(agora) ? f("Hoje, {hora}", { hora: hhmm(t) }) : new Date(t).toLocaleString(locale, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }));
   const rola = (dir) => ref.current?.scrollBy({ left: dir * Math.max(240, ref.current.clientWidth * 0.8), behavior: "smooth" });
   const vids = itens.filter((y) => y.x);
   const nVivo = vids.filter((y) => y.x.aoVivo).length, nAgendado = vids.length - nVivo;
   const tocar = (v) => { setATocar(v); setTimeout(() => palco.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }), 50); };
   return (
-    <section className="vbar vdest dyt" aria-label="Jogos em direto no YouTube">
+    <section className="vbar vdest dyt" aria-label={f("Jogos em direto no YouTube")}>
       <div className="livehead">
-        <h2 className="vdesth">Em direto e agendados no YouTube</h2>
-        <span className="muted small">{nVivo ? `${nVivo} em direto · ` : ""}{nAgendado ? `${nAgendado} agendados · ` : ""}{titulo}</span>
+        <h2 className="vdesth">{f("Em direto e agendados no YouTube")}</h2>
+        <span className="muted small">{nVivo ? `${f("{n} em direto", { n: nVivo })} · ` : ""}{nAgendado ? `${f("{n} agendados", { n: nAgendado })} · ` : ""}{titulo}</span>
         <div className="varrows">
           <button className="icon-btn" onClick={() => rola(-1)} aria-label="←">‹</button>
           <button className="icon-btn" onClick={() => rola(1)} aria-label="→">›</button>
@@ -196,31 +200,31 @@ function DiretosYoutube({ itens, d, agora, titulo, nomeDe }) {
               allow="autoplay; encrypted-media; picture-in-picture; fullscreen; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
           </div>
           <div className="dpalco-barra">
-            <span className="dpalco-titulo">{aTocar.aoVivo ? <b className="dao-txt">AO VIVO</b> : null} {aTocar.titulo} <span className="muted">· {aTocar.nomeOrg}</span></span>
-            <button className="textbtn" onClick={() => ecraInteiro(palco.current?.querySelector(".dpalco-video"))}>⛶ Ecrã inteiro</button>
+            <span className="dpalco-titulo">{aTocar.aoVivo ? <b className="dao-txt">{f("AO VIVO")}</b> : null} {aTocar.titulo} <span className="muted">· {aTocar.nomeOrg}</span></span>
+            <button className="textbtn" onClick={() => ecraInteiro(palco.current?.querySelector(".dpalco-video"))}>⛶ {f("Ecrã inteiro")}</button>
             <a className="textbtn" href={aTocar.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>YouTube ↗</a>
-            <button className="textbtn" onClick={() => setATocar(null)}>Fechar</button>
+            <button className="textbtn" onClick={() => setATocar(null)}>{f("Fechar")}</button>
           </div>
         </div>
       )}
-      {vids.length === 0 && <p className="cempty jvhint">{(d.aoVivo?.length || d.aSeguir?.length) ? "Neste momento não há jogos em direto nem agendados no YouTube desta associação." : "Neste momento não há jogos em direto nem agendados nos canais de YouTube das associações, do Canal 11 e da FPF."}</p>}
+      {vids.length === 0 && <p className="cempty jvhint">{f((d.aoVivo?.length || d.aSeguir?.length) ? "Neste momento não há jogos em direto nem agendados no YouTube desta associação." : "Neste momento não há jogos em direto nem agendados nos canais de YouTube das associações, do Canal 11 e da FPF.")}</p>}
       <ul className="vlist vrow" ref={ref}>
         {itens.map(({ sep, x: v }) => (sep ? <Separador key={`s:${sep}`} nome={nomeDe(sep)} video /> : (
           <li key={v.videoId} className={`vcard mini ${v.aoVivo ? "cat-red" : ""} ${aTocar?.videoId === v.videoId ? "dtoca" : ""}`}>
             <div className="vthumb">
-              <button className="vplay" onClick={() => tocar(v)} aria-label="Ver">
+              <button className="vplay" onClick={() => tocar(v)} aria-label={f("Ver")}>
                 <img src={v.imagem} alt="" loading="lazy" />
                 <span className="vbtn">{aTocar?.videoId === v.videoId ? "♪" : "▶"}</span>
-                <span className={`vcat ${v.aoVivo ? "dao" : ""}`}>{v.aoVivo ? "AO VIVO" : v.inicio ? quandoComeca(v.inicio) : "Agendado"}</span>
+                <span className={`vcat ${v.aoVivo ? "dao" : ""}`}>{v.aoVivo ? f("AO VIVO") : v.inicio ? quandoComeca(v.inicio) : f("Agendado")}</span>
               </button>
             </div>
-            <h3 className="vtitle">{v.titulo}</h3>
+            <h3 className="vtitle" translate="no">{v.titulo}</h3>
             <div className="vmeta">
               <span className="muted">{v.nomeOrg}{v.canal && v.canal !== v.nomeOrg ? ` · ${v.canal}` : ""}</span>
-              {v.aoVivo && v.espetadores ? <span className="muted"> · {v.espetadores} a ver</span> : null}
+              {v.aoVivo && v.espetadores ? <span className="muted"> · {f("{n} a ver", { n: v.espetadores })}</span> : null}
             </div>
             <div className="vacts">
-              {aTocar?.videoId === v.videoId ? <button className="textbtn" onClick={() => setATocar(null)}>Fechar</button> : <button className="textbtn vwatch" onClick={() => tocar(v)}>Ver</button>}
+              {aTocar?.videoId === v.videoId ? <button className="textbtn" onClick={() => setATocar(null)}>{f("Fechar")}</button> : <button className="textbtn vwatch" onClick={() => tocar(v)}>{f("Ver")}</button>}
               <a className="textbtn" href={v.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}>YouTube ↗</a>
             </div>
           </li>
@@ -241,52 +245,54 @@ function mesmoPost(a, b) {
   return comuns / Math.min(pa.size, pb.size) >= 0.8;
 }
 const semAcentos = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-function quando(ts, agora) {
+function quando(ts, agora, { f, locale }) {
   const d = agora - ts;
-  if (d < 60e3) return "agora";
-  if (d < 3600e3) return `há ${Math.floor(d / 60e3)} min`;
-  if (d < 24 * 3600e3) return `há ${Math.floor(d / 3600e3)} h`;
-  if (d < 48 * 3600e3) return "ontem";
-  return new Date(ts).toLocaleDateString("pt-PT", { day: "numeric", month: "short", timeZone: "Europe/Lisbon" });
+  if (d < 60e3) return f("agora");
+  if (d < 3600e3) return f("há {n} min", { n: Math.floor(d / 60e3) });
+  if (d < 24 * 3600e3) return f("há {n} h", { n: Math.floor(d / 3600e3) });
+  if (d < 48 * 3600e3) return f("ontem");
+  return new Date(ts).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "Europe/Lisbon" });
 }
 
 const TIPO = { noticia: "Notícia", comunicado: "Comunicado", imprensa: "Imprensa" };
 // notícia ou comunicado da associação, ou notícia da imprensa sobre ela
 function Noticia({ x, agora }) {
+  const lingua = useLingua(), { f, tr, locale } = lingua;
   return (
     <li className={`citem dnot ${agora - (x.vistoEm || 0) < 4000 ? "fresh" : ""}`}>
       <div className="cmeta">
-        <span className="src">{x.tipo === "imprensa" ? x.meio || "Imprensa" : x.org}</span>
-        <span className={`chip otipo ${x.tipo}`}>{TIPO[x.tipo] || "Notícia"}</span>
+        <span className="src">{x.tipo === "imprensa" ? x.meio || f("Imprensa") : x.org}</span>
+        <span className={`chip otipo ${x.tipo}`}>{f(TIPO[x.tipo] || "Notícia")}</span>
         {x.pdf && <span className="chip opdf" translate="no">PDF</span>}
-        <span className="muted ctime" title={new Date(x.ts).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon" })}>{quando(x.ts, agora)}</span>
+        <span className="muted ctime" title={new Date(x.ts).toLocaleString(locale, { timeZone: "Europe/Lisbon" })}>{quando(x.ts, agora, lingua)}</span>
       </div>
-      <h3 className="ctitle"><a href={x.url} target="_blank" rel="noreferrer">{x.titulo}</a></h3>
+      <h3 className="ctitle"><a href={x.url} target="_blank" rel="noreferrer">{tr(x.titulo, x.lang || "pt")}</a></h3>
     </li>
   );
 }
 
 function Post({ p, API, agora }) {
+  const lingua = useLingua(), { f, tr, locale } = lingua;
   const [semImagem, setSemImagem] = useState(false);
   const texto = p.legenda || p.alt || "";
   return (
     <li className={`citem dpost ${agora - (p.vistoEm || 0) < 4000 ? "fresh" : ""}`}>
       <div className="cmeta">
-        <span className="src">{p.clube}</span>
+        <span className="src" translate="no">{p.clube}</span>
         <span className={`drede ${p.rede === "facebook" ? "fb" : "ig"}`} aria-label={p.rede === "facebook" ? "Facebook" : "Instagram"}>{p.rede === "facebook" ? "Facebook" : "Instagram"}</span>
-        <span className="muted ctime" title={new Date(p.ts).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon" })}>{quando(p.ts, agora)}</span>
+        <span className="muted ctime" title={new Date(p.ts).toLocaleString(locale, { timeZone: "Europe/Lisbon" })}>{quando(p.ts, agora, lingua)}</span>
       </div>
-      <a href={p.url} target="_blank" rel="noreferrer" className="dlink" title={p.rede === "facebook" ? "Ver no Facebook" : "Ver no Instagram"}>
+      <a href={p.url} target="_blank" rel="noreferrer" className="dlink" title={f("Ver no {rede}", { rede: p.rede === "facebook" ? "Facebook" : "Instagram" })}>
         {p.img && !semImagem && (
           <span className="dimg">
             <img src={`${API}/api/distritais/img?u=${encodeURIComponent(p.img)}`} alt={p.alt || ""} loading="lazy" onError={() => setSemImagem(true)} />
-            {p.video && <span className="dvid" aria-label="vídeo">▶</span>}
+            {p.video && <span className="dvid" aria-label={f("vídeo")}>▶</span>}
           </span>
         )}
-        {texto && <span className="dtxt">{texto}</span>}
+        {texto && <span className="dtxt">{tr(texto.length > 400 ? `${texto.slice(0, 400)}…` : texto, "pt")}</span>}
       </a>
       {p.tambem?.length > 0 && (
-        <p className="dtambem muted">também no {p.tambem.map((x, i) => <span key={i}>{i ? " e " : ""}<a href={x.url} target="_blank" rel="noreferrer">{x.rede === "facebook" ? "Facebook" : "Instagram"}</a></span>)}</p>
+        <p className="dtambem muted">{f("também no")} {p.tambem.map((x, i) => <span key={i}>{i ? " + " : ""}<a href={x.url} target="_blank" rel="noreferrer">{x.rede === "facebook" ? "Facebook" : "Instagram"}</a></span>)}</p>
       )}
     </li>
   );
@@ -295,6 +301,7 @@ function Post({ p, API, agora }) {
 const VER = [["tudo", "Tudo"], ["associacao", "Associação"], ["imprensa", "Imprensa"], ["clubes", "Clubes"]];
 
 export default function Distritais({ API = "", now, query = "", escolha, setEscolha }) {
+  const { lang, f } = useLingua();
   const [d, setD] = useState(null);
   const [erro, setErro] = useState(null);
   const [n, setN] = useState({});
@@ -346,7 +353,7 @@ export default function Distritais({ API = "", now, query = "", escolha, setEsco
   }), [d, q, ver]);
 
   // os jogos em direto aparecem logo, sem esperar pelas colunas das associações
-  if (!d) return <div className="dist"><FaixasDaBase API={API} agora={agora} orgs={[]} escolha={escolha} setEscolha={setEscolha} /><p className="empty">{erro || "A carregar as associações e os clubes…"}</p></div>;
+  if (!d) return <div className="dist"><FaixasDaBase API={API} agora={agora} orgs={[]} escolha={escolha} setEscolha={setEscolha} /><p className="empty">{f(erro || "A carregar as associações e os clubes…")}</p></div>;
   const e = d.estado || {};
   const vias = e.vias || {};
   const hora = (t) => new Date(t).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
@@ -365,15 +372,15 @@ export default function Distritais({ API = "", now, query = "", escolha, setEsco
     <div className="dist">
       <FaixasDaBase API={API} agora={agora} orgs={d.orgs} escolha={escolha} setEscolha={setEscolha} />
       <div className="livehead dhead">
-        <div className="seg lvls" role="group" aria-label="O que mostrar">
-          {VER.map(([k, t]) => <button key={k} aria-pressed={ver === k} onClick={() => setVer(k)}>{t}</button>)}
+        <div className="seg lvls" role="group" aria-label={f("O que mostrar")}>
+          {VER.map(([k, t]) => <button key={k} aria-pressed={ver === k} onClick={() => setVer(k)}>{f(t)}</button>)}
         </div>
       </div>
       <p className="muted dnota">
-        Notícias e comunicados de cada associação, a imprensa que fala dela e os posts do Instagram dos clubes ({totalNoticias} notícias e comunicados).
+        {f("Notícias e comunicados de cada associação, a imprensa que fala dela e os posts do Instagram dos clubes ({n} notícias e comunicados).", { n: totalNoticias })}
       </p>
-      {/* o estado técnico da leitura fica fechado, para quem o quiser ver */}
-      <details className="destado">
+      {/* o estado técnico da leitura fica fechado, para quem o quiser ver (só em português: é para quem gere o site) */}
+      {lang === "pt" && <details className="destado">
         <summary className="muted">Estado da leitura{apiPausa || igPausa || bloqueado ? " · há avisos" : ""}</summary>
       <p className="muted dnota">
         {porLer ? `A ler as páginas dos clubes: ${e.lidosTotal || 0} de ${e.perfis || e.clubes} já lidas, ${total} posts.` : `${e.perfis || e.clubes} páginas de clubes, relidas ao longo do dia.`}
@@ -401,19 +408,19 @@ export default function Distritais({ API = "", now, query = "", escolha, setEsco
           {ig.comSessao ? "" : " Também ajuda juntar ao servidor a variável IG_SESSIONID (a sessão de uma conta de Instagram qualquer, sem seguir ninguém)."}
         </p>
       )}
-      </details>
+      </details>}
       <div className="cols dcols">
         {colunas.map((c) => {
           const k = n[c.key] || 12;
           return (
             <section key={c.key} className="col">
-              <h2 className="colh">{c.nome} {c.clubes > 0 && <span className="muted small">{c.clubes} clubes</span>}</h2>
-              {c.entradas.length === 0 ? <p className="cempty">{q ? "Nada com esta pesquisa." : "Ainda sem notícias nem posts desta associação."}</p> : (
+              <h2 className="colh">{c.nome} {c.clubes > 0 && <span className="muted small">{f("{n} clubes", { n: c.clubes })}</span>}</h2>
+              {c.entradas.length === 0 ? <p className="cempty">{f(q ? "Nada com esta pesquisa." : "Ainda sem notícias nem posts desta associação.")}</p> : (
                 <ul className="clist" aria-live="polite">
                   {c.entradas.slice(0, k).map((y) => (y.p ? <Post key={y.k} p={y.p} API={API} agora={agora} /> : <Noticia key={y.k} x={y.x} agora={agora} />))}
                 </ul>
               )}
-              {c.entradas.length > k && <button className="textbtn vmais" onClick={() => setN((x) => ({ ...x, [c.key]: k + 12 }))}>Ver mais ({c.entradas.length - k})</button>}
+              {c.entradas.length > k && <button className="textbtn vmais" onClick={() => setN((x) => ({ ...x, [c.key]: k + 12 }))}>{f("Ver mais")} ({c.entradas.length - k})</button>}
             </section>
           );
         })}

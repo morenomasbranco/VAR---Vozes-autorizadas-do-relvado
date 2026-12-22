@@ -39,6 +39,13 @@ if (!process.env.BROWSER || process.env.BROWSER === "chrome") for (const v of hl
   }
 }
 
+// os títulos estrangeiros no site em português: quantos o servidor ainda não traduziu, e porquê
+if (!process.env.LOCAL) {
+  const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+  const deFora = itens.filter((x) => x.raw && x.orig && x.orig !== "pt"), faltam = deFora.filter((x) => !x.tr?.pt);
+  linha(`\nem português: ${faltam.length} de ${deFora.length} títulos estrangeiros por traduzir${faltam.length ? ` · o mais antigo há ${Math.round((Date.now() - Math.min(...faltam.map((x) => x.ts))) / 60000)} min` : ""} · tradutor: ${JSON.stringify(await fetch(`${SITE}/api/tradutor/estado`).then((r) => r.json()).catch((e) => e.message))}`);
+}
+
 // no browser (BROWSER: chrome, msedge, webkit ou firefox): abre o site, carrega em vídeos da Sport TV e regista os
 // acontecimentos do leitor, com o tamanho da imagem em cada um
 const pw = createRequire(import.meta.url)("playwright-core");
@@ -73,7 +80,7 @@ const cartoes = p.locator('.vcard:has(a[href*="sporttv.pt"])');
 const total = await cartoes.count();
 linha("cartões da Sport TV:", total);
 let falhas = 0, vistos = 0;
-for (let i = 1; i < total && vistos < 5; i++) {
+for (let i = 1; i < total && vistos < 5 && process.env.SO !== "linguas"; i++) {
   const c = cartoes.nth(i);
   await p.evaluate(() => { window.__ev = []; });
   await c.locator(".vwatch").dispatchEvent("click"); // (a faixa dos Destaques anda sozinha: um clique normal esperava que parasse)
@@ -86,5 +93,26 @@ for (let i = 1; i < total && vistos < 5; i++) {
   if (await fechar.count()) await fechar.dispatchEvent("click");
 }
 linha(`resultado: ${vistos - falhas} de ${vistos} tocaram`);
+// as línguas: escolhe o espanhol e vê se o Google Tradutor responde ao browser e se os títulos mudam
+if (await p.locator(".lingbtn").count()) {
+  const google = [];
+  p.on("response", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.status()); });
+  p.on("requestfailed", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.failure()?.errorText); });
+  const titulos = () => p.$$eval(".ctitle", (l) => l.slice(0, 40).map((x) => x.textContent));
+  const antes = new Set(await titulos());
+  await p.locator(".lingbtn").dispatchEvent("click");
+  await p.locator(".lingmenu .srcrow", { hasText: "Español" }).dispatchEvent("click");
+  await p.waitForTimeout(12000);
+  const depois = await titulos(), mudaram = depois.filter((t) => !antes.has(t));
+  linha(`\nlínguas: ${mudaram.length} de ${depois.length} títulos em espanhol · pedidos ao Google: ${google.length} (${[...new Set(google)].join(", ")})`);
+  for (const t of mudaram.slice(0, 6)) linha("   ", t.slice(0, 130));
+  const iguais = depois.filter((t) => antes.has(t));
+  if (iguais.length) {
+    const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+    linha("  ficaram iguais:");
+    for (const t of iguais.slice(0, 15)) { const it = itens.find((x) => Object.values(x.t || {}).some((y) => String(y).replace(/==/g, "") === t)); linha("   ", t.slice(0, 110), "|", JSON.stringify({ orig: it?.orig, raw: it?.raw, tr: it?.tr, linguas: Object.keys(it?.t || {}) })); }
+  }
+  if (process.env.LOCAL && !mudaram.length) falhas++;
+}
 await b.close();
 if (process.env.LOCAL && falhas) process.exitCode = 1;
