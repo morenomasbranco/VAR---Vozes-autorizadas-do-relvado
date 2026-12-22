@@ -1,9 +1,9 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
-import Portugal, { PT_CSS } from "./Portugal.jsx";
+import { PT_CSS } from "./Portugal.jsx";
 import Distritais, { DIST_CSS, daBase } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
 const Glossario = lazy(() => import("./Glossario.jsx"));
-import { Sun, Moon, Pause, Play, Copy, Share2, ExternalLink, Search, Check, CheckCheck, SlidersHorizontal, ListFilter, Star, ArrowRight, ChevronLeft, ChevronRight, Maximize2, Minimize2, X as Fechar } from "lucide-react";
+import { Sun, Moon, Pause, Play, Copy, Share2, ExternalLink, Search, Check, CheckCheck, SlidersHorizontal, Star, ArrowRight, ArrowDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, X as Fechar } from "lucide-react";
 
 /* ───────── Fontes (contas do X) ───────── */
 const SOURCES = []; // a lista de fontes vem do servidor (/api/sources)
@@ -13,14 +13,14 @@ const API = import.meta.env.VITE_API_URL || "";
 const srcOf = (it) => SRC[it.src] || { handle: it.src, name: it.name || it.src };
 
 /* ───────── Secções ───────── */
-// Ordem da barra, em três grupos (sep: um espaço antes): o que acontece agora (Feed, Ronda pela atualidade, ligas,
-// distritais, resultados), os clubes e as modalidades, e o resto (Mercado, Neste dia, Ferramentas)
+// Ordem da barra, em três grupos (sep: um espaço antes): o que acontece agora (Ronda pela atualidade, ligas,
+// distritais), os clubes e as modalidades, e o resto (Mercado, Neste dia, Ferramentas). A primeira secção (id
+// «destaque», o antigo Feed) chama-se «Ronda pela atualidade» e tem, por baixo do «Hoje no VAR», as colunas por país
+// que antes eram uma secção à parte; a secção «Resultados» saiu do site.
 const CATS = [
-  { id: "destaque", pt: "Feed", en: "Feed", es: "Feed", fr: "Feed", it: "Feed", de: "Feed", hl: "dest" },
-  { id: "ronda", pt: "Ronda pela atualidade", en: "News round-up", es: "Repaso de la actualidad", fr: "Tour de l'actualité", it: "Giro dell'attualità", de: "Nachrichtenüberblick" },
+  { id: "destaque", pt: "Ronda pela atualidade", en: "News round-up", es: "Repaso de la actualidad", fr: "Tour de l'actualité", it: "Giro dell'attualità", de: "Nachrichtenüberblick", hl: "dest" },
   { id: "ligas", pt: "Ligas e Federações", en: "Leagues & Federations", es: "Ligas y Federaciones", fr: "Ligues et Fédérations", it: "Leghe e Federazioni", de: "Ligen und Verbände" },
   { id: "distritais", pt: "Distritais", en: "District football", es: "Distritales", fr: "Districts", it: "Distrettuali", de: "Bezirksligen" },
-  { id: "resultados", pt: "Resultados", en: "Results", es: "Resultados", fr: "Résultats", it: "Risultati", de: "Ergebnisse" },
   { id: "porto", pt: "Porto", en: "Porto", es: "Porto", fr: "Porto", it: "Porto", de: "Porto", club: true, sep: true },
   { id: "sporting", pt: "Sporting", en: "Sporting", es: "Sporting", fr: "Sporting", it: "Sporting", de: "Sporting", club: true },
   { id: "benfica", pt: "Benfica", en: "Benfica", es: "Benfica", fr: "Benfica", it: "Benfica", de: "Benfica", club: true },
@@ -78,11 +78,10 @@ const SEM_ETIQUETA = new Set(["porto", "sporting", "benfica", "mercado", "modali
 const LISTA_CENTRADA = new Set(["porto", "sporting", "benfica", "mercado", "modalidades", "estatisticas"]);
 
 const inSection = (it, s) => {
-  if (s === "favoritos" || s === "capas" || s === "efemerides" || s === "ligas" || s === "distritais" || s === "glossario" || s === "ronda") return false;
-  if (s === "resultados") return !!it.score;
+  if (s === "favoritos" || s === "capas" || s === "efemerides" || s === "ligas" || s === "distritais" || s === "glossario") return false;
   if (it.board) return false; // o cartão que se atualiza durante o jogo vive no quadro de resultados
   if (s === "live") return true;
-  if (it.src === "resultados") return false; // notícias dos resultados em direto só no Feed e nos Resultados
+  if (it.src === "resultados") return false; // as notícias dos resultados em direto não entram nas listas das secções
   if (s === "destaque") return (it.imp || 0) >= MIN_IMP_COL;
   if (s === "mercado") return it.cats.includes(s) && !foraDoMercado(`${it.t?.pt || ""} ${(it.b?.pt || []).join(" ")} ${it.text || ""}`);
   return it.cats.includes(s);
@@ -1323,6 +1322,7 @@ const CSS = `
 .apito .manchetes li:first-child .mtit{font-size:18px}
 .apito .mmeta{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .apito .mronda{margin-top:6px;font-weight:600}
+.apito .ronda{margin-top:28px;scroll-margin-top:96px}
 @media(max-width:860px){.apito .hojegrid{grid-template-columns:minmax(0,1fr)} .apito .hojefoto{min-height:250px} .apito .hojefoto-tit{font-size:21px}}
 @media(max-width:560px){.apito .hoje{padding:10px}}
 /* título dos Destaques igual ao «Feed» */
@@ -1619,10 +1619,8 @@ export default function App() {
   const [ligasOn, setLigasOn] = useState(() => {
     try { const v = JSON.parse(localStorage.getItem("var-ligas")); return Array.isArray(v) ? new Set(v) : null; } catch { return null; }
   });
-  const [showLeagues, setShowLeagues] = useState(false);
   // secção Resultados: «Portugal» (todos os campeonatos, jornadas e tabelas) ou «Em direto» (o quadro de todas as ligas)
   // a secção Resultados abre sempre em «Em direto»; «Portugal» fica à direita
-  const [resVista, setResVista] = useState("direto");
   const [zapping, setZapping] = useState([]); // grelha de transmissões (que canal dá cada jogo)
   const [diag, setDiag] = useState({}); // estado de cada fonte: por onde é lida, se responde, última notícia
   const [soProblemas, setSoProblemas] = useState(false);
@@ -2033,7 +2031,7 @@ export default function App() {
   const colunas = useMemo(() => {
     const out = Object.fromEntries(COLS.map((c) => [c.id, []]));
     for (const it of items) {
-      if (it.board || it.score || it.src === "resultados") continue; // resultados têm secção própria
+      if (it.board || it.score || it.src === "resultados") continue; // os resultados ficam na faixa dos jogos
       if ((it.imp || 0) < MIN_IMP_COL) continue;
       if (!srcOn(it) || !matches(it)) continue;
       const col = colOf(it);
@@ -2064,7 +2062,7 @@ export default function App() {
     if (!TRADUZIDAS[lang]) return;
     const sinal = { parado: false };
     const t = setTimeout(() => {
-      const aVista = section === "destaque" || section === "ronda"
+      const aVista = section === "destaque"
         ? COLS.flatMap((c) => (colunas[c.id] || []).slice(0, 6))
         : visible.slice(0, 24);
       traduz("tudo", aVista.filter((it) => !it.score && !it.pending && !it.b?.[lang]), sinal);
@@ -2388,33 +2386,6 @@ export default function App() {
     } else copy(it);
   };
 
-  const resultsFeed = useMemo(() => items
-    .filter((it) => it.src === "resultados" && !it.board && !it.id.endsWith(":live") && ligaOn(it) && matches(it))
-    .sort(byTime).slice(0, 80),
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [items, ligasOn, query, lang]);
-  const leagueLabels = (it) => [leagueName(it.liga), it.score?.comp].filter(Boolean);
-  const eventsPanel = (
-    <div className="panel events">
-      <div className="panel-head"><h2>{ui.eventsTitle}</h2></div>
-      {resultsFeed.length === 0 ? <p className="muted evempty">{ui.noEvents}</p> : (
-        <ul className="evlist" aria-live="polite">
-          {resultsFeed.map((it) => (
-            <li key={it.id} className="ev">
-              <div className="evh">
-                <Flag code={topicOf(it)} lang={lang} />
-                <span className="muted">{leagueName(it.liga) || it.score?.comp}</span>
-                <span className="muted evt">{agoText(it.ts, now, ui)}</span>
-              </div>
-              <p className="evtitle">{it.equipas?.some((e) => e.logo) && <span className="evcrests">{it.equipas.map((e) => e.logo && <Crest key={e.nome} e={e} theme={theme} size={24} />)}</span>}<Rich text={T(it)} /></p>
-              {B(it).filter((b) => !leagueLabels(it).includes(b)).map((b, i) => <p key={i} className="evb"><Rich text={b} /></p>)}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-
   const modsPresent = useMemo(() => {
     const c = new Map();
     for (const it of items) if (it.cats.includes("modalidades") && it.mod) c.set(it.mod, (c.get(it.mod) || 0) + 1);
@@ -2612,22 +2583,11 @@ export default function App() {
 
       <div className="wrap">
         {conn === "offline" && <p className="notice">{ui.offlineNote}</p>}
-        <div className={`layout ${section === "resultados" ? "res" : "one"}`}>
-          <main className={section === "resultados" ? undefined : `centrado${LISTA_CENTRADA.has(section) ? " lista-centrada" : ""}`}>
-            <div className={`feedhead${section !== "resultados" ? " centro" : ""}`}>
+        <div className="layout one">
+          <main className={`centrado${LISTA_CENTRADA.has(section) ? " lista-centrada" : ""}`}>
+            <div className="feedhead centro">
               <h1>{emLingua(CAT[section], lang)}</h1>
-              {section === "resultados" && (
-                <div className="seg" role="group" aria-label="Vista dos resultados">
-                  <button aria-pressed={resVista === "direto"} onClick={() => setResVista("direto")}>Em direto</button>
-                  <button aria-pressed={resVista === "portugal"} onClick={() => setResVista("portugal")}>Portugal</button>
-                </div>
-              )}
-              {section === "resultados" && resVista === "direto" && leagues.length > 0 && (
-                <button className="textbtn" onClick={() => setShowLeagues((v) => !v)} aria-expanded={showLeagues}><ListFilter size={15} />{ui.pickLeagues}</button>
-              )}
             </div>
-
-            {section === "resultados" && showLeagues && <div className="mobpanel leagues">{leaguesPanel}</div>}
 
             {pending.length > 0 && (
               <button className="pending" onClick={() => { setPaused(false); flush(); }}>{ui.pending(pending.length)}</button>
@@ -2790,60 +2750,60 @@ export default function App() {
                               </li>
                             ))}
                           </ol>
-                          <button className="textbtn mronda" onClick={() => { setSection("ronda"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Toda a Ronda pela atualidade <ArrowRight size={14} /></button>
+                          <button className="textbtn mronda" onClick={() => document.getElementById("ronda")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Todas as notícias <ArrowDown size={14} /></button>
                         </div>
                       </div>
                     </section>
                   );
                 })()}
-              </>
-            ) : section === "ronda" ? (
-              <>
-                <div className="colsbar" ref={barraRef} onScroll={() => sincroniza(barraRef, colsRef)} aria-hidden="true">
-                  <div style={{ width: colsW || 1 }} />
-                </div>
-                <div className="cols" ref={colsRef} onScroll={() => sincroniza(colsRef, barraRef)}>
-                  {COLS.map((c) => (
-                    <section key={c.id} className="col">
-                      <h2 className="colh"><Flag code={c.pais} lang={lang} /> {emLingua(c, lang)}</h2>
-                      {colunas[c.id].length === 0 ? <p className="cempty">{ui.colEmpty}</p> : (
-                        <ul className="clist" aria-live="polite">
-                          {colunas[c.id].map((it) => {
-                            const s = srcOf(it);
-                            return (
-                              <li key={it.id} id={`c-${it.id}`} className={`citem ${it.hot ? "hot" : ""} ${it.unread ? "unread" : ""} ${it.fresh ? "fresh" : ""}`} onClick={() => { markRead(it.id); traduzAoAbrir(it); }}>
-                                <div className="cmeta">
-                                  <Flag code={flagOf(it)} lang={lang} title={ui.fromTitle} />
-                                  <span className="src">{srcName(s)}</span>
-                                  <span className="muted ctime" translate="no">{agoText(it.ts, now, ui)}</span>
-                                </div>
-                                <h3 className="ctitle"><Rich text={T(it)} /></h3>
-                                {B(it)[0] && <p className="cbul"><Rich text={B(it)[0]} /></p>}
-                                <div className="cacts">
-                                  {it.hot && <span className="chip hot">{ui.hot}</span>}
-                                  {it.mod && <span className="chip mod">{modName(it.mod, lang) || it.mod}</span>}
-                                  {it.also?.length > 0 && (
-                                    <span className={`chip conf mini ${now - (it.upd || 0) < 10 * 60000 ? "now" : ""}`} title={`${ui.confirms}: ${it.also.map((a) => a.name || a.src).join(", ")}`}>
-                                      {it.also.slice(0, 3).map((a) => <Flag key={a.postId || a.src} code={a.pais || srcPais[a.src]} lang={lang} />)}
-                                      {ui.nConfirms(it.also.length)}
-                                    </span>
-                                  )}
-                                  {postUrl(it) && (
-                                    <a className="textbtn" href={postUrl(it)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
-                                      title={isXUrl(postUrl(it)) ? ui.viewX : ui.viewSrc} style={{ textDecoration: "none" }}>
-                                      <ExternalLink size={13} />
-                                    </a>
-                                  )}
-                                </div>
-                                <FontesLinks it={it} lang={lang} srcPais={srcPais} nome={srcName(s)} pais={flagOf(it)} ui={ui} />
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </section>
-                  ))}
-                </div>
+                {/* as notícias por país (a antiga secção «Ronda pela atualidade»), por baixo do «Hoje no VAR» */}
+                <section className="ronda" id="ronda" aria-label={emLingua(CAT.destaque, lang)}>
+                  <div className="colsbar" ref={barraRef} onScroll={() => sincroniza(barraRef, colsRef)} aria-hidden="true">
+                    <div style={{ width: colsW || 1 }} />
+                  </div>
+                  <div className="cols" ref={colsRef} onScroll={() => sincroniza(colsRef, barraRef)}>
+                    {COLS.map((c) => (
+                      <section key={c.id} className="col">
+                        <h2 className="colh"><Flag code={c.pais} lang={lang} /> {emLingua(c, lang)}</h2>
+                        {colunas[c.id].length === 0 ? <p className="cempty">{ui.colEmpty}</p> : (
+                          <ul className="clist" aria-live="polite">
+                            {colunas[c.id].map((it) => {
+                              const s = srcOf(it);
+                              return (
+                                <li key={it.id} id={`c-${it.id}`} className={`citem ${it.hot ? "hot" : ""} ${it.unread ? "unread" : ""} ${it.fresh ? "fresh" : ""}`} onClick={() => { markRead(it.id); traduzAoAbrir(it); }}>
+                                  <div className="cmeta">
+                                    <Flag code={flagOf(it)} lang={lang} title={ui.fromTitle} />
+                                    <span className="src">{srcName(s)}</span>
+                                    <span className="muted ctime" translate="no">{agoText(it.ts, now, ui)}</span>
+                                  </div>
+                                  <h3 className="ctitle"><Rich text={T(it)} /></h3>
+                                  {B(it)[0] && <p className="cbul"><Rich text={B(it)[0]} /></p>}
+                                  <div className="cacts">
+                                    {it.hot && <span className="chip hot">{ui.hot}</span>}
+                                    {it.mod && <span className="chip mod">{modName(it.mod, lang) || it.mod}</span>}
+                                    {it.also?.length > 0 && (
+                                      <span className={`chip conf mini ${now - (it.upd || 0) < 10 * 60000 ? "now" : ""}`} title={`${ui.confirms}: ${it.also.map((a) => a.name || a.src).join(", ")}`}>
+                                        {it.also.slice(0, 3).map((a) => <Flag key={a.postId || a.src} code={a.pais || srcPais[a.src]} lang={lang} />)}
+                                        {ui.nConfirms(it.also.length)}
+                                      </span>
+                                    )}
+                                    {postUrl(it) && (
+                                      <a className="textbtn" href={postUrl(it)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
+                                        title={isXUrl(postUrl(it)) ? ui.viewX : ui.viewSrc} style={{ textDecoration: "none" }}>
+                                        <ExternalLink size={13} />
+                                      </a>
+                                    )}
+                                  </div>
+                                  <FontesLinks it={it} lang={lang} srcPais={srcPais} nome={srcName(s)} pais={flagOf(it)} ui={ui} />
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </section>
+                    ))}
+                  </div>
+                </section>
               </>
             ) : section === "ligas" ? (
               ofic.grupos.length === 0 ? <p className="empty">{ui.waiting}</p> : (() => {
@@ -2903,32 +2863,6 @@ export default function App() {
               <Suspense fallback={<p className="empty">A abrir as ferramentas…</p>}><Glossario API={API} query={query} jogos={jogosGlos} jogosProse={jogosProse} /></Suspense>
             ) : section === "efemerides" ? (
               <EfemeridesView dados={efem} lang={lang} theme={theme} query={query} />
-            ) : section === "resultados" && resVista === "portugal" ? (
-              <>
-              <Portugal API={API} now={now} />
-              <div className="mobevents">{eventsPanel}</div>
-              </>
-            ) : section === "resultados" ? (
-              <>
-              {games.length === 0 ? <p className="empty">{ui.noResults}</p> : (
-                <ul className="board" aria-live="polite">
-                  {games.map((it) => {
-                    const sc = it.score, s = srcOf(it);
-                    return (
-                      <li key={`${sc.comp}|${sc.h}|${sc.a}`} className={`match ${isLive(sc, it.upd || it.ts, now) ? "on" : ""}`}>
-                        <span className="comp"><Flag code={topicOf(it)} lang={lang} /> {leagueName(it.liga) || sc.comp}{it.mod && <span className="modtag">{modName(it.mod, lang)}</span>}{(it.tv || tvDaGrelha(sc, zapping, it.upd || it.ts)) && <span className="comptv"><Tv tv={it.tv || tvDaGrelha(sc, zapping, it.upd || it.ts)} size={18} /></span>}</span>
-                        <span className="team h">{sc.h}{it.equipas?.[0]?.logo && <Crest e={it.equipas[0]} theme={theme} size={30} />}</span>
-                        <span className="res" translate="no">{sc.hs}–{sc.as}</span>
-                        <span className="team">{it.equipas?.[1]?.logo && <Crest e={it.equipas[1]} theme={theme} size={30} />}{sc.a}</span>
-                        <span className="st" translate="no">{isLive(sc, it.upd || it.ts, now) ? <span className="pulse"><i />{minText(sc, lang, ui, now, it.upd || it.ts)}</span> : <span className="muted">{sc.ft ? minText(sc, lang, ui) : sc.min || "—"}</span>}</span>
-                        <span className="upd">{isLive(sc, it.upd || it.ts, now) && evText(sc.ult, lang) && <b className="lultb">{evText(sc.ult, lang)} · </b>}{ui.updated(agoText(it.upd || it.ts, now, ui), srcName(s))}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <div className="mobevents">{eventsPanel}</div>
-              </>
             ) : visible.length === 0 ? (
               <p className="empty">{section === "favoritos" ? ui.noFavs : items.length === 0 ? ui.waiting : ui.empty}</p>
             ) : (
@@ -3019,7 +2953,6 @@ export default function App() {
             )}
           </main>
 
-          {section === "resultados" && <aside className="desk">{eventsPanel}</aside>}
         </div>
       </div>
       {capaAberta && (
