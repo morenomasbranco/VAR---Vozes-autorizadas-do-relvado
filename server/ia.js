@@ -11,7 +11,7 @@ const NOME = { groq: "Groq", gemini: "Gemini", claude: "Claude" };
 // os modelos do Groq, do preferido para o seguinte (um que a conta não tenha, ou que já gastou a quota do dia, passa ao
 // próximo). A quota é por modelo e o «Neste dia» gasta a do gpt-oss-120b, por isso aqui começa-se pelos outros. Com
 // pesquisa na web, os «compound» pesquisam sozinhos e os gpt-oss usam a ferramenta browser_search
-const GROQ_TEXTO = () => [process.env.IA_GROQ_MODEL, "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile"].filter(Boolean);
+const GROQ_TEXTO = () => [process.env.IA_GROQ_MODEL, "qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"].filter(Boolean);
 const GROQ_PESQUISA = () => [
   ...[process.env.IA_GROQ_MODEL_PESQUISA, "groq/compound", "groq/compound-mini"].filter(Boolean).map((modelo) => ({ modelo })),
   { modelo: "openai/gpt-oss-120b", ferramenta: true }, { modelo: "openai/gpt-oss-20b", ferramenta: true },
@@ -30,7 +30,11 @@ export function esperaDoGroq(texto) {
   return Math.min(24 * 3600e3, ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000 + 30e3);
 }
 const ultimos = []; // os últimos pedidos, para /api/ia/estado
-const registar = (x) => { ultimos.unshift({ ts: Date.now(), ...x }); ultimos.length = Math.min(ultimos.length, 15); };
+// (no máximo oito de cada uso: a tradução, com muitos pedidos, não apaga os dos outros)
+const registar = (x) => {
+  ultimos.unshift({ ts: Date.now(), ...x });
+  if (ultimos.filter((u) => u.uso === x.uso).length > 8) ultimos.splice(ultimos.findLastIndex((u) => u.uso === x.uso), 1);
+};
 
 export const motoresIA = () => String(process.env.IA_MOTORES || "groq,gemini,claude").split(",").map((m) => m.trim())
   .filter((m) => CHAVES[m]?.());
@@ -85,7 +89,10 @@ async function groq({ sistema, pedido, pesquisa, temperatura, modelosGroq, esfor
     }
     if (res.ok) {
       const j = await res.json();
-      return { texto: j.choices?.[0]?.message?.content || "", modelo: c.modelo, tokens: j.usage?.total_tokens ?? null };
+      const r = { texto: j.choices?.[0]?.message?.content || "", modelo: c.modelo, tokens: j.usage?.total_tokens ?? null };
+      // uma resposta vazia ou cortada a meio não serve: experimenta-se o modelo seguinte
+      try { lerJson(r.texto); return r; }
+      catch (e) { ultimo = new Error(`Groq (${c.modelo}): ${e.message} (${r.texto.length} caracteres, fim: ${j.choices?.[0]?.finish_reason || "?"})`); continue; }
     }
     ultimo = await erro(`Groq (${c.modelo})`, res);
     if (res.status === 429) pausaModelo[c.modelo] = Date.now() + esperaDoGroq(ultimo.message);
