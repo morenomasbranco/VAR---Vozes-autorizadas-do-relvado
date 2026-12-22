@@ -94,23 +94,39 @@ export function pedidoDosCenarios(q, ficha, contexto, noticias, agora = Date.now
   ].filter(Boolean).join("\n");
 }
 
-// um título da IA limpo, ou null se não serve (longo, com resultado ou minuto, com «hoje»)
+// o que só se sabe depois do jogo, e que a IA às vezes inventa apesar de o pedido o proibir: os golos, como foi o jogo e a
+// conquista de um troféu (com o texto já sem acentos)
+const INVENTADO = /\bgolos?\b|\bgolead|\bgolei|\ba zeros?\b|\bnulo\b|reviravolta|cambalhota|\bpenalt|grandes penalidades|\bdescontos\b|prolongamento|\bexpuls|\b(taca|trofeu|campe(ao|oes))\b/;
+// um título da IA limpo, ou null se não serve (longo, com resultado ou minuto, com «hoje», com factos inventados)
 export function limparTitulo(t) {
   const s = arrumar(ptbr(String(t || "").replace(/==|<\/?[ib]>|[*_`]/g, "").replace(/^["“«]([^"”»]*)["”»]$/, "$1"))).replace(/\s*\.$/, "").trim();
   if (s.length < 12 || s.length > MAX_TITULO || /\n/.test(s)) return null;
   if (/«[^»]*\s[^»]*»|"[^"]*\s[^"]*"|“[^”]*\s[^”]*”/.test(s)) return null; // uma citação antes do jogo é inventada
-  if (/\d+\s?[-–x]\s?\d+|\d+\s?['’′]|\baos \d+ minutos\b|\b(hoje|ontem|amanhã)\b/i.test(s)) return null;
+  if (/\d+\s?[-–x]\s?\d+|\d+\s?['’′]|\baos \d+ minutos\b|\b(hoje|ontem|amanhã)\b/i.test(s) || INVENTADO.test(norm(s))) return null;
   return s[0].toUpperCase() + s.slice(1);
 }
+// a palavra que denuncia um tema: a mais comprida do nome («Dia de Reis» → «reis»)
+const palavraDoTema = (nome) => norm(nome).split(/[^a-z0-9]+/).reduce((a, b) => (b.length > a.length ? b : a), "");
 // a resposta da IA na forma dos cenários do site: { casa: { casa, fora }, empate: { geral }, fora: { fora, casa } }
-export function lerCenarios(j, { semEmpate = false } = {}) {
+// «temas» são os nomes da época do ano e dos assuntos do pedido: de cada um, só um título por lista
+export function lerCenarios(j, { semEmpate = false, temas = [] } = {}) {
   const vistos = new Set();
-  const lst = (l) => (Array.isArray(l) ? l : []).map((x) => (typeof x === "string" ? { t: x } : x)).map((x) => {
+  const palavras = temas.map(palavraDoTema).filter((p) => p.length >= 4);
+  const umPorTema = (l) => {
+    const usados = new Set();
+    return l.filter((x) => {
+      const seus = palavras.filter((p) => norm(x.t).includes(p));
+      if (seus.some((p) => usados.has(p))) return false;
+      seus.forEach((p) => usados.add(p));
+      return true;
+    });
+  };
+  const lst = (l) => umPorTema((Array.isArray(l) ? l : []).map((x) => (typeof x === "string" ? { t: x } : x)).map((x) => {
     const t = limparTitulo(x?.t ?? x?.titulo);
     if (!t || vistos.has(norm(t))) return null;
     vistos.add(norm(t));
     return { t, tag: "ia", nome: String(x.porque || "").replace(/==/g, "").trim().slice(0, 40) || "ideia" };
-  }).filter(Boolean).slice(0, 5);
+  }).filter(Boolean)).slice(0, 5);
   const c = j?.casa_vence || {}, f = j?.fora_vence || {};
   return {
     casa: { casa: lst(c.vencedor), fora: lst(c.vencido) },
@@ -180,7 +196,8 @@ export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens
     const pedido = `${pedidoDosCenarios(q, ficha, contexto, noticias)}${q.volta ? `\n\nJá tens uma primeira lista de títulos para este jogo: foge às ideias mais óbvias e procura outras (lista ${q.volta + 1}).` : ""}`;
     const promessa = ia({ sistema: SISTEMA, pedido, temperatura: 0.9, uso: "títulos", esforco: "medium", modelosGroq: MODELOS_TITULOS() })
       .then((r) => {
-        const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod) });
+        const d0 = leitura(ficha, q, { ...contexto, noticias }, Date.now());
+        const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod), temas: [...d0.epocas, ...d0.temas].map((t) => t.nome) });
         if (!quantos(cenarios)) throw new Error("a IA não trouxe títulos que sirvam");
         const d = { cenarios, motor: r.motor };
         guardar(escritos, k, { ts: Date.now(), dados: d });
