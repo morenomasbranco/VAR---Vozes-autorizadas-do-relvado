@@ -109,11 +109,11 @@ export function limparTitulo(t) {
 const palavraDoTema = (nome) => norm(nome).split(/[^a-z0-9]+/).reduce((a, b) => (b.length > a.length ? b : a), "");
 // a resposta da IA na forma dos cenários do site: { casa: { casa, fora }, empate: { geral }, fora: { fora, casa } }
 // «temas» são os nomes da época do ano e dos assuntos do pedido: de cada um, só um título por lista.
-// «nomes» são os nomes, as alcunhas e as cidades das equipas: um título que não diga nenhum não se percebe
-const VAGAS = new Set(["clube", "futebol", "sport", "sporting", "desportivo", "futsal"]);
+// «nomes» são os nomes, as alcunhas, as cidades e o estádio das equipas: um título que não diga nenhum não se percebe
+const VAGAS = new Set(["clube", "futebol", "sport", "sporting", "desportivo", "futsal", "estadio", "municipal", "pavilhao", "arena", "complexo", "parque", "campo", "das", "dos"]);
 export function lerCenarios(j, { semEmpate = false, temas = [], nomes = [] } = {}) {
   const vistos = new Set();
-  const inteiros = nomes.map(norm).filter(Boolean), soltas = inteiros.flatMap((n) => n.split(/[^a-z0-9]+/)).filter((p) => p.length >= 5 && !VAGAS.has(p));
+  const inteiros = nomes.map(norm).filter(Boolean), soltas = inteiros.flatMap((n) => n.split(/[^a-z0-9]+/)).filter((p) => p.length >= 3 && !VAGAS.has(p));
   const dizQuem = (t) => { const s = ` ${norm(t).replace(/[^a-z0-9]+/g, " ")} `; return !nomes.length || [...inteiros, ...soltas].some((n) => s.includes(` ${n.replace(/[^a-z0-9]+/g, " ")} `)); };
   const palavras = temas.map(palavraDoTema).filter((p) => p.length >= 4);
   const umPorTema = (l) => {
@@ -201,7 +201,7 @@ export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens
     const promessa = ia({ sistema: SISTEMA, pedido, temperatura: 0.9, uso: "títulos", esforco: "medium", modelosGroq: MODELOS_TITULOS() })
       .then((r) => {
         const d0 = leitura(ficha, q, { ...contexto, noticias }, Date.now());
-        const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod), temas: [...d0.epocas, ...d0.temas].map((t) => t.nome), nomes: ["casa", "fora"].flatMap((k) => [d0.E[k].nome.t, k === "casa" ? q.h : q.a, ...d0.E[k].alcunhas.map((x) => x.t), ficha[k].clube?.cidade]).filter(Boolean) });
+        const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod), temas: [...d0.epocas, ...d0.temas].map((t) => t.nome), nomes: ["casa", "fora"].flatMap((k) => [d0.E[k].nome.t, k === "casa" ? q.h : q.a, ...d0.E[k].alcunhas.map((x) => x.t), ficha[k].clube?.cidade]).concat(d0.est?.t).filter(Boolean) });
         if (!quantos(cenarios)) throw new Error("a IA não trouxe títulos que sirvam");
         const d = { cenarios, motor: r.motor };
         guardar(escritos, k, { ts: Date.now(), dados: d });
