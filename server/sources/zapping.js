@@ -5,7 +5,7 @@
 // deixa de as listar quando o jogo acaba e o cartão do jogo ainda está no site.
 import fs from "node:fs";
 import Parser from "rss-parser";
-import { norm, sleep, lerTexto } from "../util.js";
+import { norm, sleep, lerTexto, formatador } from "../util.js";
 
 const FEED = process.env.ZAPPING_FEED || "https://www.zerozero.pt/rss/zapping";
 const INTERVALO = Math.max(10, Number(process.env.ZAPPING_SEGUNDOS) || 60) * 1000;
@@ -65,7 +65,7 @@ export function similPalavras(A, B) {
 // hora de Lisboa → instante real, com o fuso do dia em causa (verão ou inverno)
 function deLisboa(y, mes, dia, h, min) {
   const palpite = Date.UTC(y, mes - 1, dia, h, min);
-  const fuso = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
+  const fuso = formatador("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
   const m = fuso.match(/GMT([+-])(\d{2}):(\d{2})/);
   const off = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60000 : 0;
   return palpite - off;

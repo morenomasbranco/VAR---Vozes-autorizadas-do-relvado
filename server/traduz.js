@@ -5,7 +5,7 @@
 // do Real Madrid». Sem ele (sem chave ou sem quota), e nas outras línguas, o Google Tradutor público (gratuito, sem
 // chave, sem quota); se falhar, o Gemini. O resultado fica guardado na própria notícia: cada título é traduzido uma
 // vez, sirva para um leitor ou para mil.
-import { sleep } from "./util.js";
+import { sleep, formatador } from "./util.js";
 import { traduzirGoogle, estadoGoogle } from "./gtradutor.js";
 import { pedirIA, motoresIA } from "./ia.js";
 
@@ -71,7 +71,7 @@ async function callGemini(lingua, itens) {
 // passado o orçamento, segue o Google Tradutor até ao dia seguinte
 const MODELOS_TRADUCAO = () => [process.env.TRADUTOR_GROQ_MODEL || "qwen/qwen3.8-27b"];
 const ORCAMENTO_DIA = () => Number(process.env.TRADUTOR_IA_TOKENS_DIA) || 250000;
-const diaDeLisboa = (t = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(t));
+const diaDeLisboa = (t = Date.now()) => formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(t));
 const SISTEMA_IA = `Traduzes títulos e pontos de notícias de futebol (e de outros desportos) para português de Portugal, como os escreveria um jornalista do zerozero ou do Record.
 Regras:
 - Percebe o sentido no mundo do futebol antes de traduzir. Mercado: «X make move for Y» / «X move for Y» = «X avança por Y» ou «X quer contratar Y» (Y é o jogador; X é o clube interessado, nunca o contrário); «Y move to X» / «Y joins X» = «Y muda-se para X» / «Y reforça o X»; «linked with» = «associado a»; «in talks» = «em negociações»; «agreement in principle» = «acordo de princípio»; «Here we go» fica «Here we go!»; «loan» = «empréstimo»; «release clause» = «cláusula de rescisão»; «sacked» = «despedido».

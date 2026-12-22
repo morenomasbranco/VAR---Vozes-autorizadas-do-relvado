@@ -14,7 +14,7 @@
 // A lista é refeita quando a semana muda (segunda-feira, meia-noite de Lisboa) e revista de meia em meia hora.
 // Cada fonte é publicada assim que chega, e o site recebe o aviso na hora, sem esperar pelas outras.
 import fs from "node:fs";
-import { sleep, norm } from "../util.js";
+import { sleep, norm, formatador } from "../util.js";
 import { createEfemeridesClaude } from "./efemerides-claude.js";
 
 export const ANOS = [1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100];
@@ -56,7 +56,7 @@ const SO_PLAYOFF = /^basketball\/(nba|wnba)$/;
 
 // dia de Lisboa: { ano, mes, dia, iso }
 export function hojeLisboa(ts = Date.now()) {
-  const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
+  const iso = formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
   const [ano, mes, dia] = iso.split("-").map(Number);
   return { ano, mes, dia, iso };
 }

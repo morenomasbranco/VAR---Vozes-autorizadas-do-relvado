@@ -7,7 +7,7 @@
 // Se a FPF mudar a página e o leitor deixar de encontrar jogos, o `npm run fpf-sonda -- <endereço>` mostra o
 // que foi lido e grava a página em data/fpf-sonda/ para se ajustar o leitor.
 import { parse, nos, texto, pedacos, porTag, atributos, acima } from "./html.js";
-import { sleep, lerTexto, norm } from "../util.js";
+import { sleep, lerTexto, norm, formatador } from "../util.js";
 import { buscar } from "../ponte.js";
 
 export const BASE = (process.env.FPF_BASE || "https://resultados.fpf.pt").replace(/\/$/, "");
@@ -76,7 +76,7 @@ const MESES = { jan: 1, fev: 2, feb: 2, mar: 3, abr: 4, apr: 4, mai: 5, may: 5, 
 // hora de Lisboa → instante (com o fuso de verão ou de inverno do próprio dia)
 export function deLisboa(y, mes, dia, h = 0, min = 0) {
   const palpite = Date.UTC(y, mes - 1, dia, h, min);
-  const fuso = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
+  const fuso = formatador("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
   const m = fuso.match(/GMT([+-])(\d{2}):(\d{2})/);
   const off = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60000 : 0;
   return palpite - off;

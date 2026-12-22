@@ -7,7 +7,7 @@
 // (/api/capas/img/<id>), com cópia em memória, para a imagem aparecer sempre mesmo que o SAPO recuse
 // imagens pedidas de outros sites.
 import fs from "node:fs";
-import { sleep, slug, norm } from "../util.js";
+import { sleep, slug, norm, formatador } from "../util.js";
 import { reserva } from "../memoria.js";
 
 const PAGINA = process.env.CAPAS_PAGINA || "https://sapo.pt/noticias/jornais/desporto";
@@ -67,7 +67,7 @@ const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39"
 const decode = (s) => String(s || "").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&([a-z#0-9]+);/gi, (m, n) => ENT[n] ?? m);
 
 // dia de Lisboa (AAAA-MM-DD) de um instante, e o dia de há n dias
-export const diaLisboa = (ts = Date.now()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
+export const diaLisboa = (ts = Date.now()) => formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
 const diaMenos = (dia, n) => { const d = new Date(`${dia}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 // data escrita na página ou no endereço da imagem: «16/09/2026», «2026-09-16», «20260916», «2026/09/16»
 export function dataEm(texto) {
@@ -525,7 +525,7 @@ export function createCapas({ log = () => {}, broadcast = () => {} } = {}) {
         ultimoCompletar = Date.now();
         completarSemana().catch((e) => log(`[Capas] semana: ${e.message}`));
       }
-      const hora = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", hour12: false }).format(new Date()));
+      const hora = Number(formatador("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", hour12: false }).format(new Date()));
       await sleep((hora < 9 ? 5 : 20) * 60e3);
     }
   }

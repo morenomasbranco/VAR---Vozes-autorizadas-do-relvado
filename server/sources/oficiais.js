@@ -12,7 +12,7 @@
 // não entram na secção «Ligas e Federações»: vão para a coluna da associação na secção «Distritais», com as notícias
 // da imprensa sobre cada associação (pesquisa do Google News, uma por associação).
 import fs from "node:fs";
-import { sleep, hash, norm, lerTexto, entidades, conserta } from "../util.js";
+import { sleep, hash, norm, lerTexto, entidades, conserta, formatador } from "../util.js";
 import { readFeed, passaFiltro } from "./rss.js";
 import { traduzirGoogle } from "../gtradutor.js";
 import { ASSOCIACOES, orgPorNome, associacaoDoTexto } from "../pt/catalogo.js";
@@ -57,7 +57,7 @@ const LISBOA = "Europe/Lisbon";
 function local(y, m, d, h = 12, mi = 0, tz = LISBOA) {
   const palpite = Date.UTC(y, m - 1, d, h, mi);
   const desvio = (t) => {
-    const f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, timeZoneName: "longOffset" }).format(new Date(t));
+    const f = formatador("en-GB", { timeZone: tz, timeZoneName: "longOffset" }).format(new Date(t));
     const o = f.match(/GMT([+-])(\d{2}):(\d{2})/);
     return o ? (o[1] === "-" ? -1 : 1) * (+o[2] * 60 + +o[3]) * 60000 : 0;
   };
@@ -77,7 +77,7 @@ export function instante(v, tz = LISBOA) {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(t) || /\b(GMT|UTC|[+-]\d{4})\b/.test(t)) return Date.parse(t.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")) || null;
   return dataDe(t, tz)?.ts || Date.parse(t) || null;
 }
-const diaDe = (ts) => new Date(ts).toLocaleDateString("en-CA", { timeZone: "Europe/Lisbon" });
+const diaDe = (ts) => (Number.isFinite(+new Date(ts)) ? formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts)) : ""); // (uma data inválida não tem dia)
 const plausivel = (y, m, d) => y >= 2000 && y <= new Date().getFullYear() + 1 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
 // devolve { ts, dia (true se só se sabe o dia), txt (o pedaço do texto que era a data) } ou null
 export function dataDe(texto, tz = LISBOA) {
@@ -121,7 +121,7 @@ export function dataDe(texto, tz = LISBOA) {
   // (sem hora, só conta num texto curto, como a etiqueta de um cartão: num título, «hoje» não é uma data)
   if (m && (m[2] != null || t.trim().length <= 30)) {
     const ontem = /^(ontem|yesterday|ieri|ayer|hier|gestern)$/i.test(m[1]);
-    const [y, mo, d] = new Date(Date.now() - (ontem ? 86400e3 : 0)).toLocaleDateString("en-CA", { timeZone: tz }).split("-").map(Number);
+    const [y, mo, d] = formatador("en-CA", { timeZone: tz }).format(new Date(Date.now() - (ontem ? 86400e3 : 0))).split("-").map(Number);
     const comHora = m[2] != null;
     return { ts: lisboa(y, mo, d, comHora ? +m[2] : 12, comHora ? +m[3] : 0), dia: !comHora, txt: m[0].trim() };
   }

@@ -75,3 +75,13 @@ export function entidades(t) {
   }
   return s;
 }
+
+// Um formatador de datas por língua e opções, criado uma vez e reutilizado. Cada «new Intl.DateTimeFormat» gasta uns 30 KB
+// fora do heap do Node: criado de novo por cada jogo, eram mais de 100 MB de cada vez que se percorriam os resultados
+const formatadores = new Map();
+export function formatador(lingua, opcoes) {
+  const k = `${lingua}|${JSON.stringify(opcoes)}`;
+  let f = formatadores.get(k);
+  if (!f) formatadores.set(k, (f = new Intl.DateTimeFormat(lingua, opcoes)));
+  return f;
+}

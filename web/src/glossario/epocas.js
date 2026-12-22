@@ -7,8 +7,9 @@ import { v } from "./titulos.js";
 
 const DIA = 86400e3;
 // o dia, o dia da semana (0 = domingo) e a hora em Lisboa
+const EM_LISBOA = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23" }); // um só: criar um por data gastava muita memória no servidor
 export function emLisboa(ts) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23" })
+  const p = Object.fromEntries(EM_LISBOA
     .formatToParts(new Date(ts)).map((x) => [x.type, Number(x.value)]));
   const n = Date.UTC(p.year, p.month - 1, p.day) / DIA; // número do dia, para fazer contas
   return { ano: p.year, mes: p.month, dia: p.day, hora: p.hour, n, sem: new Date(n * DIA).getUTCDay() };

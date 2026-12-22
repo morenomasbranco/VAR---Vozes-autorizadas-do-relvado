@@ -8,7 +8,7 @@
 //   recebe factos do site e não pode dar o resultado, marcadores ou minutos; o que vier com isso é deitado fora. Ficam
 //   guardados três horas para o mesmo jogo não gastar a quota outra vez.
 import { pedirIA } from "./ia.js";
-import { norm } from "./util.js";
+import { norm, formatador } from "./util.js";
 import { contextoEspn, contextoPt, resumoEspn, data, ordinal } from "./curiosidades-dados.js";
 import { tabelaEspn } from "./pt/web.js";
 import { simil } from "./sources/zapping.js";
@@ -69,7 +69,7 @@ export function pedidoDosCenarios(q, ficha, contexto, noticias, agora = Date.now
   const d = leitura(ficha, q, { ...contexto, noticias }, agora);
   const ts = q.inicio || agora;
   const temas = d.temas.filter((t) => !t.pais || d.paises.includes(t.pais));
-  const semana = new Intl.DateTimeFormat("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long" }).format(new Date(ts));
+  const semana = formatador("pt-PT", { timeZone: "Europe/Lisbon", weekday: "long" }).format(new Date(ts));
   const lado = (k, papel) => {
     const e = d.E[k], c = ficha[k].clube, t = d.tabela?.[k], f = contexto.forma?.[k] || [];
     return [
