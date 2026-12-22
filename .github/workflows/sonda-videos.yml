@@ -5,6 +5,10 @@ on:
     branches-ignore: [main]
     paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml", "web/src/App.jsx", "web/src/tradutor.js"]
   workflow_dispatch:
+# um push novo dispensa os testes do anterior, que ficavam à espera de um Mac livre
+concurrency:
+  group: sonda-videos-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   videos:
     strategy:
@@ -13,6 +17,8 @@ jobs:
         include:
           - { os: ubuntu-latest, browser: chrome }
           - { os: macos-latest, browser: webkit }
+          # o motor do Safari em Linux não serve para os vídeos, mas serve para as línguas, e não espera por um Mac
+          - { os: ubuntu-latest, browser: webkit, so: linguas }
           - { os: macos-latest, browser: chrome }
           - { os: windows-latest, browser: msedge }
           - { os: windows-latest, browser: firefox }
@@ -21,6 +27,7 @@ jobs:
     env:
       SITE: https://p01--var--tdhb8zl9kmy6.code.run
       BROWSER: ${{ matrix.browser }}
+      SO: ${{ matrix.so }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,7 +35,7 @@ jobs:
           node-version: 22
       - run: npm ci --no-audit --no-fund && npm run build && npm install --no-save --no-audit --no-fund playwright-core@1
       - if: matrix.browser == 'webkit' || matrix.browser == 'firefox'
-        run: npx playwright-core install ${{ matrix.browser }}
+        run: npx playwright-core install ${{ runner.os == 'Linux' && '--with-deps' || '' }} ${{ matrix.browser }}
       # primeiro o site publicado, depois o mesmo site com o código deste ramo
       - run: node scripts/sonda-videos.js
       - run: node scripts/sonda-videos.js

@@ -73,7 +73,7 @@ const cartoes = p.locator('.vcard:has(a[href*="sporttv.pt"])');
 const total = await cartoes.count();
 linha("cartões da Sport TV:", total);
 let falhas = 0, vistos = 0;
-for (let i = 1; i < total && vistos < 5; i++) {
+for (let i = 1; i < total && vistos < 5 && process.env.SO !== "linguas"; i++) {
   const c = cartoes.nth(i);
   await p.evaluate(() => { window.__ev = []; });
   await c.locator(".vwatch").dispatchEvent("click"); // (a faixa dos Destaques anda sozinha: um clique normal esperava que parasse)
