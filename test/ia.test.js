@@ -131,3 +131,24 @@ test("IA: uma resposta vazia ou cortada passa ao modelo seguinte, e os pedidos d
     for (const [k, v] of [["GROQ_API_KEY", antes.g], ["GEMINI_API_KEY", antes.ge], ["ANTHROPIC_API_KEY", antes.c], ["IA_MOTORES", antes.m]]) { if (v == null) delete process.env[k]; else process.env[k] = v; }
   }
 });
+
+test("IA: um modelo do Groq pode levar um raciocínio só para ele", async () => {
+  const original = globalThis.fetch;
+  const antes = { g: process.env.GROQ_API_KEY, ge: process.env.GEMINI_API_KEY, c: process.env.ANTHROPIC_API_KEY, m: process.env.IA_MOTORES };
+  const pedidos = [];
+  try {
+    _iaTeste.limpar();
+    process.env.GROQ_API_KEY = "teste"; delete process.env.GEMINI_API_KEY; delete process.env.ANTHROPIC_API_KEY; delete process.env.IA_MOTORES;
+    globalThis.fetch = async (url, op) => {
+      const b = JSON.parse(op.body), vazia = /120b/.test(b.model);
+      pedidos.push([b.model, b.reasoning_effort]);
+      return { ok: true, status: 200, json: async () => ({ choices: [{ finish_reason: vazia ? "length" : "stop", message: { content: vazia ? "" : '{"t": "ok"}' } }] }) };
+    };
+    const r = await pedirIA({ sistema: "s", pedido: "p", uso: "teste", esforco: "medium", modelosGroq: ["openai/gpt-oss-120b", { modelo: "openai/gpt-oss-20b", esforco: "low" }] });
+    assert.deepEqual([r.json, r.modelo], [{ t: "ok" }, "openai/gpt-oss-20b"]);
+    assert.deepEqual(pedidos, [["openai/gpt-oss-120b", "medium"], ["openai/gpt-oss-20b", "low"]]);
+  } finally {
+    globalThis.fetch = original;
+    for (const [k, v] of [["GROQ_API_KEY", antes.g], ["GEMINI_API_KEY", antes.ge], ["ANTHROPIC_API_KEY", antes.c], ["IA_MOTORES", antes.m]]) { if (v == null) delete process.env[k]; else process.env[k] = v; }
+  }
+});
