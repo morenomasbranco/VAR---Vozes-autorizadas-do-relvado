@@ -1,0 +1,27 @@
+# Vigia: de hora a hora confirma que o site responde e regista a memória que está a usar e desde quando está de pé.
+# Falha (e o GitHub assinala-o) só se o site não responder durante uns quatro minutos: uma publicação demora menos de um.
+name: vigia
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SITE: https://p01--var--tdhb8zl9kmy6.code.run
+    steps:
+      - name: o site responde?
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if d=$(curl -sf -m 30 "$SITE/api/diagnostico"); then
+              echo "$d" | jq -c '{agora, arranque, memoria}'
+              echo "$d" | jq -r '"Memória: \(.memoria.usada) MB agora, \(.memoria.maximo) MB no máximo, de \(.memoria.contentor) MB · de pé desde \(.arranque)"' | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "tentativa $i: sem resposta"; sleep 15
+          done
+          echo "O site não respondeu." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
