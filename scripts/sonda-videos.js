@@ -21,7 +21,7 @@ const primeira = (t, base) => { const l = String(t).split("\n").map((x) => x.tri
 const lista = await fetch(`${SITE}/api/videos/latest?limit=80`).then((r) => r.json());
 const hls = lista.filter((v) => v.embed?.tipo === "hls" && v.source === "Sport TV");
 linha(`vídeos: ${lista.length} · Sport TV em HLS: ${hls.length}`);
-for (const v of hls.slice(0, 3)) {
+if (!process.env.BROWSER || process.env.BROWSER === "chrome") for (const v of hls.slice(0, 3)) {
   linha(`\n== ${v.title} · publicado há ${Math.round((Date.now() - v.created_time) / 60000)} min`);
   linha("   src:", curto(v.embed.src));
   for (const [nome, cab] of Object.entries(CASOS)) {
@@ -37,30 +37,42 @@ for (const v of hls.slice(0, 3)) {
   }
 }
 
-// no Chrome: abre o site, carrega num vídeo da Sport TV e diz que pedidos falham
-const { chromium } = createRequire(import.meta.url)("playwright-core");
-const b = await chromium.launch({ channel: "chrome", args: ["--autoplay-policy=no-user-gesture-required"] });
+// no browser (BROWSER: chrome, msedge, webkit ou firefox): abre o site, carrega em vídeos da Sport TV e regista os
+// acontecimentos do leitor, com o tamanho da imagem em cada um
+const pw = createRequire(import.meta.url)("playwright-core");
+const qual = process.env.BROWSER || "chrome";
+const b = qual === "webkit" || qual === "firefox" ? await pw[qual].launch() : await pw.chromium.launch({ channel: qual });
 const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
-const externo = (u) => /kaltura|jsdelivr|hls/i.test(u);
-const vistos = new Set();
-p.on("response", (r) => { if (!externo(r.url())) return; const k = `${r.status()} ${curto(r.url())}`; if (!vistos.has(k) && vistos.size < 40) { vistos.add(k); linha("   resposta", k); } });
-p.on("requestfailed", (r) => { if (externo(r.url())) linha("   FALHOU", r.failure()?.errorText, curto(r.url())); });
-p.on("console", (m) => { if (m.type() === "error" && externo(m.text())) linha("   consola:", curto(m.text())); });
-linha("\n== no Chrome ==");
+await p.addInitScript(() => {
+  window.__ev = [];
+  for (const t of ["loadstart", "loadedmetadata", "resize", "loadeddata", "playing", "error", "stalled"]) document.addEventListener(t, (e) => {
+    const v = e.target;
+    if (v?.tagName === "VIDEO" && v.controls) window.__ev.push(`${t} ${v.videoWidth}x${v.videoHeight}${v.error ? ` erro ${v.error.code} ${v.error.message}` : ""}`);
+  }, true);
+});
+const externo = (u) => /kaltura\.com\/(p\/|scf)|hls\.js/i.test(u) && !/thumbnail/.test(u);
+p.on("requestfailed", (r) => { if (externo(r.url())) linha("   pedido falhado:", r.failure()?.errorText, curto(r.url()).slice(0, 120)); });
+p.on("response", (r) => { if (externo(r.url()) && r.status() >= 400) linha("   resposta", r.status(), curto(r.url()).slice(0, 120)); });
+linha(`\n== ${qual} ${b.version()} em ${process.platform} ==`);
 await p.goto(SITE, { waitUntil: "domcontentloaded" });
 await p.waitForSelector(".vcard .vwatch", { timeout: 40000 });
-await p.waitForTimeout(6000);
-const titulos = new Set(hls.map((v) => v.title));
-const cartoes = p.locator(".vcard");
-for (let i = 0, feitos = 0; i < await cartoes.count() && feitos < 3; i++) {
-  const c = cartoes.nth(i), t = await c.innerText();
-  if (![...titulos].some((x) => t.includes(x))) continue;
-  feitos++;
-  linha(`\n-- ${t.split("\n").find((x) => titulos.has(x)) || t.slice(0, 60)}`);
+await p.waitForTimeout(4000);
+linha("diz que toca HLS sozinho:", await p.evaluate(() => document.createElement("video").canPlayType("application/vnd.apple.mpegurl") || "não"), "· H.264:", await p.evaluate(() => document.createElement("video").canPlayType('video/mp4; codecs="avc1.4d401f"') || "não"));
+const cartoes = p.locator('.vcard:has(a[href*="sporttv.pt"])');
+const total = await cartoes.count();
+linha("cartões da Sport TV:", total);
+let falhas = 0, vistos = 0;
+for (let i = 1; i < total && vistos < 5; i++) {
+  const c = cartoes.nth(i);
+  await p.evaluate(() => { window.__ev = []; });
   await c.locator(".vwatch").click();
-  await p.waitForTimeout(9000);
-  linha("   resultado:", JSON.stringify(await c.evaluate((el) => { const v = el.querySelector("video.vplayer"); return { falha: !!el.querySelector(".vfalha"), video: v && { tempo: v.currentTime, estado: v.readyState, largura: v.videoWidth, erro: v.error?.message || null } }; })));
+  await p.waitForTimeout(6000);
+  const r = await c.evaluate((el) => { const v = el.querySelector("video.vplayer"); return { falha: !!el.querySelector(".vfalha"), tempo: v?.currentTime ?? null, largura: v?.videoWidth ?? null }; });
+  vistos++;
+  if (r.falha || !(r.tempo > 0)) falhas++;
+  linha(`-- ${(await c.innerText()).replace(/\s+/g, " ").slice(0, 60)}\n   ${JSON.stringify(r)}\n   ${(await p.evaluate(() => window.__ev)).slice(0, 14).join(" → ")}`);
   const fechar = c.locator("button.textbtn", { hasText: "Fechar" });
   if (await fechar.count()) await fechar.click();
 }
+linha(`resultado: ${vistos - falhas} de ${vistos} tocaram`);
 await b.close();

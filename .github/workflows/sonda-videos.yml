@@ -1,20 +1,32 @@
-# Vê se os vídeos em HLS do site (Sport TV) tocam num Chrome a sério, e o que a Kaltura responde a cada passo.
+# Vê se os vídeos em HLS do site (Sport TV) tocam em browsers a sério, e o que a Kaltura responde a cada passo.
 name: sonda-videos
 on:
   push:
     branches-ignore: [main]
-    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml", "web/src/video*.js", "server/sources/sporttv.js"]
+    paths: ["scripts/sonda-videos.js", ".github/workflows/sonda-videos.yml"]
   workflow_dispatch:
 jobs:
   videos:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: chrome }
+          - { os: macos-latest, browser: webkit }
+          - { os: macos-latest, browser: chrome }
+          - { os: windows-latest, browser: msedge }
+          - { os: windows-latest, browser: firefox }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     env:
       SITE: https://p01--var--tdhb8zl9kmy6.code.run
+      BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-save --no-audit --no-fund playwright-core@1
+      - if: matrix.browser == 'webkit' || matrix.browser == 'firefox'
+        run: npx playwright-core install ${{ matrix.browser }}
       - run: node scripts/sonda-videos.js
