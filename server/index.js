@@ -15,7 +15,7 @@ import { createZapping } from "./sources/zapping.js";
 import { createStories } from "./stories.js";
 import { createDesdobrar, ativo as desdobraAtivo } from "./desdobra.js";
 import { createTeams } from "./teams.js";
-import { createTradutor, LINGUAS as LINGUAS_EXTRA } from "./traduz.js";
+import { createTradutor, precisaTraducao, LINGUAS as LINGUAS_EXTRA } from "./traduz.js";
 import { slug, conserta } from "./util.js";
 import { createVideos } from "./videos.js";
 import { startReddit } from "./sources/reddit.js";
@@ -239,8 +239,6 @@ function refine(post, ai) {
   if (ai.bruto) traduzirBruta(it); // sem Gemini: o título segue para o Google Tradutor, em português e inglês
 }
 
-// notícia que o Gemini não tratou: o título ficou na língua original; «tr» marca as línguas já traduzidas
-const precisaTraducao = (it, lang) => !it.t?.[lang] || (it.raw && (lang === "pt" || lang === "en") && !it.tr?.[lang]);
 function guardarTraducao(lang, r) {
   const it = r && store.get(r.id);
   if (!it) return null;
@@ -254,7 +252,7 @@ function guardarTraducao(lang, r) {
 function traduzirBruta(it) {
   const titulo = String(it.text || "").split("\n").map((l) => l.trim()).find(Boolean) || it.t?.pt;
   if (!titulo) return;
-  for (const lang of ["pt", "en"]) {
+  for (const lang of ["pt", "en"].filter((l) => precisaTraducao(it, l))) {
     tradutor.pedir(lang, [{ id: it.id, titulo }]).then((out) => out.forEach((r) => guardarTraducao(lang, r))).catch(() => {});
   }
 }

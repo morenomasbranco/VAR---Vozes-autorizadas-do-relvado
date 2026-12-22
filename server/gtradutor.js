@@ -4,9 +4,11 @@
 // o segundo endereço; se ambos falharem, devolve null e quem chamou decide (o Gemini ou o texto original).
 import { sleep } from "./util.js";
 
-const ENDERECOS = [
-  (tl) => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${tl}&dt=t`,
-  (tl) => `https://clients5.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=${tl}&dt=t`,
+// para o Google, «pt» é português do Brasil («goleiro», «time»)
+const codigo = (tl) => (tl === "pt" ? "pt-PT" : tl);
+export const ENDERECOS = [
+  (tl) => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${codigo(tl)}&dt=t`,
+  (tl) => `https://clients5.google.com/translate_a/single?client=dict-chrome-ex&sl=auto&tl=${codigo(tl)}&dt=t`,
 ];
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const INTERVALO = Number(process.env.GTRADUTOR_INTERVALO_MS) || 700; // espaço entre pedidos

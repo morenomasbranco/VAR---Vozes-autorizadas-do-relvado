@@ -42,6 +42,11 @@ if (!process.env.BROWSER || process.env.BROWSER === "chrome") for (const v of hl
 // os títulos estrangeiros no site em português: quantos o servidor ainda não traduziu, e porquê
 if (!process.env.LOCAL) {
   const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+  // os títulos que já nasceram em português têm de ficar como a fonte os escreveu
+  const limpo = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean)?.replace(/==/g, "").replace(/\s+/g, " ").slice(0, 140) || "";
+  const nossos = itens.filter((x) => x.raw && x.orig === "pt"), mudados = nossos.filter((x) => limpo(x.t?.pt) !== limpo(x.text));
+  linha(`\ntítulos já em português: ${mudados.length} de ${nossos.length} reescritos · línguas das notícias por tratar: ${JSON.stringify(itens.filter((x) => x.raw).reduce((o, x) => ({ ...o, [x.orig]: (o[x.orig] || 0) + 1 }), {}))}`);
+  for (const x of [...mudados].sort((a, b) => /R\$/.test(b.t.pt) - /R\$/.test(a.t.pt)).slice(0, 8)) linha(`    ${limpo(x.text)}\n      → ${limpo(x.t.pt)}`);
   const deFora = itens.filter((x) => x.raw && x.orig && x.orig !== "pt"), faltam = deFora.filter((x) => !x.tr?.pt);
   linha(`\nem português: ${faltam.length} de ${deFora.length} títulos estrangeiros por traduzir${faltam.length ? ` · o mais antigo há ${Math.round((Date.now() - Math.min(...faltam.map((x) => x.ts))) / 60000)} min` : ""} · tradutor: ${JSON.stringify(await fetch(`${SITE}/api/tradutor/estado`).then((r) => r.json()).catch((e) => e.message))}`);
 }
@@ -99,6 +104,21 @@ if (await p.locator(".lingbtn").count()) {
   p.on("response", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.status()); });
   p.on("requestfailed", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.failure()?.errorText); });
   const titulos = () => p.$$eval(".ctitle", (l) => l.slice(0, 40).map((x) => x.textContent));
+  // em português: os títulos estrangeiros que o servidor não traduziu e que o browser tem de traduzir
+  if (process.env.LOCAL) {
+    await p.waitForTimeout(8000);
+    const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+    const originais = new Set(itens.filter((x) => x.raw && x.orig && x.orig !== "pt" && !x.tr?.pt && Date.now() - x.ts > 120e3).map((x) => String(x.t?.pt || "").replace(/==/g, "")));
+    const vistos = await titulos(), porTraduzir = vistos.filter((t) => originais.has(t));
+    linha(`\nportuguês: ${porTraduzir.length} de ${vistos.length} títulos ainda na língua de origem · pedidos ao Google: ${google.length} (${[...new Set(google)].join(", ")})`);
+    for (const t of porTraduzir.slice(0, 8)) linha("    ficou:", t.slice(0, 120));
+    for (const t of vistos.slice(0, 12)) linha("   ", t.slice(0, 130));
+    // os dois endereços que o servidor usa: com «pt» o Google escreve em português do Brasil
+    for (const url of ["https://translate.googleapis.com/translate_a/single?client=gtx", "https://clients5.google.com/translate_a/single?client=dict-chrome-ex"]) {
+      for (const tl of ["pt", "pt-PT"]) linha(`    ${new URL(url).hostname} ${tl}:`, await fetch(`${url}&sl=auto&tl=${tl}&dt=t`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `q=${encodeURIComponent("El portero del equipo está hablando con el delantero. El entrenador tendrá que pagar una multa de casi 11.000 euros. Coach fined almost €11,000.")}` }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((d) => d[0].map((x) => x[0]).join("")).catch((e) => e.message));
+    }
+    google.length = 0;
+  }
   const antes = new Set(await titulos());
   await p.locator(".lingbtn").dispatchEvent("click");
   await p.locator(".lingmenu .srcrow", { hasText: "Español" }).dispatchEvent("click");

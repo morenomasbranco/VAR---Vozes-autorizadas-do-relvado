@@ -16,6 +16,9 @@ const MIN_GAP = Number(process.env.TRADUTOR_INTERVALO_MS) || 4000; // espaço en
 const LOTE = Number(process.env.TRADUTOR_LOTE) || 10; // notícias por pedido
 
 export const LINGUAS = { fr: "francês", de: "alemão", it: "italiano", es: "espanhol", pt: "português de Portugal", en: "inglês britânico" };
+// o título precisa de tradução: não existe nesta língua, ou a notícia não passou pela IA e ficou o original («tr» marca as
+// línguas já traduzidas). O que já nasceu na língua pedida não vai ao Google, que devolvia os títulos portugueses reescritos
+export const precisaTraducao = (it, lang) => !it.t?.[lang] || (!!it.raw && it.orig !== lang && (lang === "pt" || lang === "en") && !it.tr?.[lang]);
 export const ativo = true; // o Google Tradutor não precisa de chave
 
 const SCHEMA = {

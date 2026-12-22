@@ -17,7 +17,7 @@ Feed de notícias de desporto em tempo real, feito só com serviços gratuitos.
 - Para qualquer outra língua, serve o «Traduzir página» do browser. Os clubes, as equipas, as fontes e os nomes destacados levam `translate="no"`, para ele não os mudar (`web/src/nomes-fixos.js`).
 - O Glossário, os Antónimos/Sinónimos e o «Preparar jogo» ficam em português, porque são ferramentas para escrever em português.
 
-No servidor, a tradução dos títulos estrangeiros para português continua a ser feita pela IA e pelo Google Tradutor; o Gemini só é usado se ele falhar. As notícias que o Gemini não chegou a tratar, por ter esgotado o limite gratuito, também têm o título traduzido para português e inglês. O estado está em `/api/tradutor/estado`. As notícias de lotarias (Euromilhões, Totoloto…) são ignoradas.
+No servidor, a tradução dos títulos estrangeiros para português continua a ser feita pela IA e pelo Google Tradutor; o Gemini só é usado se ele falhar. Quando todos recusam (o que acontece depois de o site reiniciar, com centenas de títulos de uma vez), o browser de quem lê traduz os que tem no ecrã, um minuto depois de a notícia sair; se o servidor conseguir mais tarde, fica a tradução dele. As notícias que o Gemini não chegou a tratar, por ter esgotado o limite gratuito, também têm o título traduzido para português e inglês. O estado está em `/api/tradutor/estado`. As notícias de lotarias (Euromilhões, Totoloto…) são ignoradas.
 
 Cada notícia (exceto os resultados) passa pelo Gemini, que decide se é notícia, escolhe as secções, escreve título e pontos em português e inglês, dá a nota de importância e junta as notícias repetidas de várias fontes.
 
