@@ -61,6 +61,15 @@ test("tradutor: pede só o que está no ecrã, uma vez, e em português não ped
   assert.equal(pedidos.length, 2); // já está traduzido: não volta a pedir
 });
 
+test("tradutor: uma língua por identificar («outro», «multi») fica para o Google reconhecer", async () => {
+  const pedidos = [];
+  const t = criarTradutor({ buscar: google(pedidos, (l) => `ES ${l}`), esperar: depressa });
+  t.texto("Rubiales convicted", "es", "outro"); t.texto("Outro título", "es", "multi"); t.seguir();
+  await acabar();
+  assert.equal(pedidos.length, 1);
+  assert.match(pedidos[0].url, /sl=auto&tl=es/);
+});
+
 test("tradutor: o que saiu do ecrã antes de seguir deixa de se pedir", async () => {
   const pedidos = [];
   let soltar;

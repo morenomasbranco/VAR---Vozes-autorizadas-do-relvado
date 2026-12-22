@@ -12,7 +12,8 @@ const PAUSA = 60e3;
 const MAX_GUARDADAS = 4000;
 const DUBLES = ["Benfica", "Juventus", "Arsenal"]; // nomes que nenhuma língua traduz
 
-const base = (l) => (/^[a-z]{2}/i.test(l || "") ? l.slice(0, 2).toLowerCase() : "");
+// «pt-PT» → «pt»; o que não for um código de língua («outro», «multi») fica por reconhecer pelo Google
+const base = (l) => (/^[a-z]{2}(-|$)/i.test(l || "") ? l.slice(0, 2).toLowerCase() : "");
 // os nomes entre ==…== vão sem os sinais, que voltam depois à volta do mesmo nome
 const semMarcas = (t) => ({ limpo: t.replace(/==(.+?)==/g, "$1"), nomes: [...new Set([...t.matchAll(/==(.+?)==/g)].map((m) => m[1]))] });
 const comMarcas = (t, nomes) => nomes.reduce((x, n) => (x.includes(`==${n}==`) ? x : x.replace(n, () => `==${n}==`)), t);

@@ -1977,7 +1977,9 @@ export default function App() {
   // traduzido aqui, só para o que está no ecrã
   const T = (it) => {
     if (lang === "pt" || !precisaTrad(it, lang)) return emLingua(it.t, lang) || "";
-    return tituloDeOrigem(it, lang) || (it.raw ? tr(primeiraLinha(it.text) || it.t?.pt || "", it.orig) : tr(emLingua(it.t, "pt") || "", "pt"));
+    // por tratar pela IA: parte-se do original, a não ser que não se saiba a língua dele e já haja título em português
+    const doOriginal = it.raw && !(it.tr?.pt && !/^[a-z]{2}$/.test(it.orig || ""));
+    return tituloDeOrigem(it, lang) || (doOriginal ? tr(primeiraLinha(it.text) || it.t?.pt || "", it.orig) : tr(emLingua(it.t, "pt") || "", "pt"));
   };
   const B = (it, quantos) => (lang === "pt" || it.b?.[lang] ? emLingua(it.b, lang) || [] : (it.b?.pt || []).slice(0, quantos).map((b) => tr(b, "pt")));
   // o texto de uma notícia para a arrumar nas colunas (sempre em português) e para a pesquisa (também na língua

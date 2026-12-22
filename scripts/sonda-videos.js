@@ -99,6 +99,12 @@ if (await p.locator(".lingbtn").count()) {
   const depois = await titulos(), mudaram = depois.filter((t) => !antes.has(t));
   linha(`\nlínguas: ${mudaram.length} de ${depois.length} títulos em espanhol · pedidos ao Google: ${google.length} (${[...new Set(google)].join(", ")})`);
   for (const t of mudaram.slice(0, 6)) linha("   ", t.slice(0, 130));
+  const iguais = depois.filter((t) => antes.has(t));
+  if (iguais.length) {
+    const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+    linha("  ficaram iguais:");
+    for (const t of iguais.slice(0, 15)) { const it = itens.find((x) => Object.values(x.t || {}).some((y) => String(y).replace(/==/g, "") === t)); linha("   ", t.slice(0, 110), "|", JSON.stringify({ orig: it?.orig, raw: it?.raw, tr: it?.tr, linguas: Object.keys(it?.t || {}) })); }
+  }
   if (process.env.LOCAL && !mudaram.length) falhas++;
 }
 await b.close();
