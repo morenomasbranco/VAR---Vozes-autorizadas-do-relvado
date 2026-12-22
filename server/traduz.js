@@ -64,7 +64,7 @@ async function callGemini(lingua, itens) {
 // os modelos do Groq para as traduções: só o qwen. A quota do Groq é por modelo e por dia, e os gpt-oss ficam para o
 // que precisa de pesquisa na web (o 120b para o «Neste dia», o 20b para as curiosidades dos jogos) — a tradução
 // chegou a gastar a quota toda do gpt-oss-20b e as curiosidades deixaram de funcionar. Além disso, a tradução tem um
-// orçamento de tokens por dia (TRADUTOR_IA_TOKENS_DIA), para sobrar quota do qwen para as Declarações e o Prosebot;
+// orçamento de tokens por dia (TRADUTOR_IA_TOKENS_DIA), para sobrar quota do qwen para os títulos pré-preparados;
 // passado o orçamento, segue o Google Tradutor até ao dia seguinte
 const MODELOS_TRADUCAO = () => [process.env.TRADUTOR_GROQ_MODEL || "qwen/qwen3.8-27b"];
 const ORCAMENTO_DIA = () => Number(process.env.TRADUTOR_IA_TOKENS_DIA) || 250000;

@@ -365,9 +365,9 @@ try {
 
 // IA: os modelos sem quota, o gasto da tradução e os últimos pedidos
 try {
-  const d = await j("/api/declaracoes/estado");
-  linha("== IA ==", JSON.stringify({ motores: d.ia?.motores, semQuota: d.ia?.modelosSemQuota, pausados: d.ia?.pausados }));
-  for (const u of (d.ia?.ultimos || []).slice(0, 12)) linha(`   ${new Date(u.ts).toISOString().slice(11, 19)} | ${u.uso} | ${u.motor} ${u.modelo || ""} | ${u.erro ? `erro: ${u.erro.slice(0, 160)}` : `ok ${u.ms} ms${u.tokens ? ` · ${u.tokens} tokens` : ""}`}`);
+  const d = await j("/api/ia/estado");
+  linha("== IA ==", JSON.stringify({ motores: d.motores, semQuota: d.modelosSemQuota, pausados: d.pausados }));
+  for (const u of (d.ultimos || []).slice(0, 12)) linha(`   ${new Date(u.ts).toISOString().slice(11, 19)} | ${u.uso} | ${u.motor} ${u.modelo || ""} | ${u.erro ? `erro: ${u.erro.slice(0, 160)}` : `ok ${u.ms} ms${u.tokens ? ` · ${u.tokens} tokens` : ""}`}`);
   const t = await j("/api/tradutor/estado");
   linha("== tradutor ==", JSON.stringify({ pedidas: t.pedidas, feitas: t.feitas, semQuota: t.semQuota, viaIA: t.viaIA, viaGoogle: t.viaGoogle, viaGemini: t.viaGemini, fila: t.fila, ia: t.ia }));
   linha("   Google Tradutor:", JSON.stringify(t.googleTradutor), "· Gemini em pausa até", t.pausadoAte ? new Date(t.pausadoAte).toISOString() : "-");
@@ -403,3 +403,20 @@ try {
     } catch (e) { linha(`   daqui: ${e.message} em ${Date.now() - t0} ms | ${x.url.slice(0, 80)}`); }
   }
 } catch (e) { linha("imagens das manchetes: erro", e.message); }
+
+// Preparar jogo: os jogos por realizar, e os títulos pré-preparados do primeiro jogo de Portugal que a ESPN acompanha
+try {
+  const est = await j("/api/glossario/jogos/estado");
+  linha("== agenda ==", JSON.stringify(est).slice(0, 900));
+  const jogos = await j("/api/glossario/jogos");
+  const conta = (f) => JSON.stringify(jogos.reduce((o, x) => { const k = f(x); o[k] = (o[k] || 0) + 1; return o; }, {})).slice(0, 700);
+  linha("jogos por realizar:", jogos.length, "por modalidade", conta((x) => x.mod), "por origem", conta((x) => (x.espn ? "espn" : x.id.startsWith("tv:") ? "tv" : "portugal")));
+  for (const x of jogos.slice(0, 12)) linha(new Date(x.inicio).toISOString(), x.mod, x.comp || "-", "|", x.h, "x", x.a);
+  const alvo = jogos.find((x) => x.espn && x.pais === "pt") || jogos.find((x) => x.espn) || jogos[0];
+  if (alvo) {
+    const q = new URLSearchParams({ h: alvo.h, a: alvo.a, comp: alvo.comp || "", mod: alvo.mod, inicio: String(alvo.inicio), ia: "1" });
+    const c = await fetch(`${SITE}/api/glossario/cenarios?${q}`, { signal: AbortSignal.timeout(90000) }).then((r) => r.json());
+    linha("== títulos ==", alvo.h, "x", alvo.a, JSON.stringify(c.contexto), "notícias", c.noticias?.casa?.length, c.noticias?.fora?.length, c.noticias?.gerais?.length, "IA:", c.iaErro || c.ia?.motor || c.erro);
+    for (const [d, lados] of Object.entries(c.ia?.cenarios || {})) for (const [l, ts] of Object.entries(lados)) for (const t of ts) linha(d, l, "|", t.t, "|", t.nome);
+  }
+} catch (e) { linha("agenda: erro", e.message); }

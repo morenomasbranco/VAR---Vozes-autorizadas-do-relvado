@@ -1,8 +1,8 @@
-// Glossário › preparar um jogo: sugestões de títulos para o jogo escolhido. Partem do resultado (ou da antevisão, se o
-// jogo ainda não começou, ou do resultado do momento, se está a decorrer), das alcunhas das equipas, da cidade e do
-// estádio do visitado e da competição; a margem que conta como goleada ou como vitória à justa depende da modalidade.
-// Primeiro vêm os títulos com mais rasgo (expressões da imprensa desportiva, jogos com as alcunhas, o estádio, a
-// cidade), escolhidos à vez de um conjunto maior («outras ideias» traz outros); no fim, dois ou três clássicos.
+// Preparar jogo: sugestões de títulos para um jogo que já acabou. Partem do resultado, das alcunhas das equipas, da
+// cidade e do estádio do visitado e da competição; a margem que conta como goleada ou como vitória à justa depende da
+// modalidade. Primeiro vêm os títulos com mais rasgo (expressões da imprensa desportiva, jogos com as alcunhas, o
+// estádio, a cidade), escolhidos à vez de um conjunto maior («outras ideias» traz outros); no fim, dois ou três
+// clássicos. Antes do fim do jogo não há destas sugestões: há os títulos pré-preparados para cada desfecho (cenarios.js).
 import { norm } from "./pesquisa.js";
 
 // por modalidade (as do glossário): a partir de quantos golos/pontos é goleada, até quantos é à justa, e a unidade
@@ -13,35 +13,37 @@ const MODOS = {
   hoquei_gelo: { gole: 3, justa: 1, un: "golos" },
   basquete: { gole: 15, justa: 3, un: "pontos" },
   futebol_americano: { gole: 17, justa: 3, un: "pontos" },
+  andebol: { gole: 8, justa: 2, un: "golos" },
+  voleibol: { gole: 3, justa: 1, un: "sets" },
+  praia: { gole: 4, justa: 1, un: "golos" },
 };
-// modalidades em que se fala de «golos» e de «nulo» (e em que um empate é normal)
-const DE_GOLOS = new Set(["futebol", "futsal", "hoquei", "hoquei_gelo"]);
+// modalidades em que cada golo é notícia (no andebol são às dezenas) e em que se fala de «nulo»
+export const DE_GOLOS = new Set(["futebol", "futsal", "hoquei", "hoquei_gelo", "praia"]);
 
 // cidades que pedem «no»/«na» («no Porto», «na Amadora»); as outras levam «em»
 const CIDADE_NO = new Set(["porto", "rio de janeiro", "cairo", "pireu", "funchal", "recife", "seixal", "barreiro", "montijo", "entroncamento", "estoril", "cartaxo", "fundao", "monaco", "dubai"]);
 const CIDADE_NA = new Set(["amadora", "maia", "trofa", "guarda", "covilha", "figueira da foz", "povoa de varzim", "corunha", "haia", "reboleira"]);
-const tirar = (t) => String(t || "").replace(/\s*\([^)]*\)/g, "").trim();
-const emCidade = (cidade) => {
+export const tirar = (t) => String(t || "").replace(/\s*\([^)]*\)/g, "").trim();
+export const emCidade = (cidade) => {
   const c = tirar(cidade);
   if (!c || c === "—") return "";
   const n = norm(c);
   return CIDADE_NO.has(n) ? `no ${c}` : CIDADE_NA.has(n) ? `na ${c}` : `em ${c}`;
 };
-// ir para a cidade («ao Porto», «à Amadora», «a Barcelos») e sair dela («do Porto», «da Amadora», «de Barcelos»)
-const aCidade = (onde) => onde.replace(/^no /, "ao ").replace(/^na /, "à ").replace(/^em /, "a ");
-const deCidade = (onde) => onde.replace(/^no /, "do ").replace(/^na /, "da ").replace(/^em /, "de ");
-// o estádio com o artigo certo: «no Estádio da Luz», «na Arena Petrol», «em Anfield» (e «do»/«o» e «da»/«a»)
-function oEstadio(nome) {
+// sair da cidade («do Porto», «da Amadora», «de Barcelos»)
+export const deCidade = (onde) => onde.replace(/^no /, "do ").replace(/^na /, "da ").replace(/^em /, "de ");
+// o estádio com o artigo certo: «no Estádio da Luz», «na Arena Petrol», «em Anfield» (e «do», «o», «pelo»)
+export function oEstadio(nome) {
   const e = tirar(nome);
   if (!e || e === "—") return null;
   const n = norm(e);
   const g = /\barena\b|^(cidade|catedral|bombonera)\b/.test(n) ? "a"
     : /^(estadio|campo|parque|pavilhao|complexo|recinto|velodromo)\b|\b(stadium|stadion|stadio|stade|park|bernabeu|camp nou|metropolitano|maracana|monumental|olimpico|dragao|alvalade|bessa|jamor)\b/.test(n) ? "o" : "";
-  return { t: e, no: g === "o" ? `no ${e}` : g === "a" ? `na ${e}` : `em ${e}`, o: g ? `${g} ${e}` : e, do: g === "o" ? `do ${e}` : g === "a" ? `da ${e}` : `de ${e}` };
+  return { t: e, no: g === "o" ? `no ${e}` : g === "a" ? `na ${e}` : `em ${e}`, o: g ? `${g} ${e}` : e, do: g === "o" ? `do ${e}` : g === "a" ? `da ${e}` : `de ${e}`, por: g === "o" ? `pelo ${e}` : g === "a" ? `pela ${e}` : `por ${e}` };
 }
-const EXTENSO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
+export const EXTENSO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez"];
 // baralhar sempre da mesma maneira para o mesmo jogo (e de outra maneira a cada «outras ideias»)
-function baralhar(lista, chave) {
+export function baralhar(lista, chave) {
   let h = 2166136261;
   for (const ch of chave) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   const out = [...lista];
@@ -65,9 +67,19 @@ export function plural(alcunha) {
   return p.length > 3 && /(s|i|en)$/.test(p);
 }
 
+// os clubes que levam artigo feminino («a Juventus», «à Académica»); os outros clubes do glossário levam «o», as equipas
+// das ligas norte-americanas «os», e as seleções e os clubes que o glossário não conhece ficam sem artigo
+const FEMININOS = new Set(["Académica", "Oliveirense", "Sanjoanense", "União de Leiria", "Lusitânia Lourosa", "Juventus", "Roma", "Lazio", "Atalanta", "Fiorentina", "Udinese",
+  "Sampdoria", "Cremonese", "Salernitana", "Real Sociedad", "Chapecoense"]);
+// o nome com as preposições e o artigo certo: { o: "o Benfica", a: "ao Benfica", com: "com o Benfica", para: "para o Benfica" }
+export function comArtigo(t, art) {
+  const o = art ? `${art} ${t}` : t;
+  return { o, a: art === "a" ? `à ${t}` : art ? `a${art} ${t}` : `a ${t}`, com: `com ${o}`, para: `para ${o}` };
+}
+
 // a equipa como sujeito do título: o nome (como o glossário o escreve), as alcunhas que servem num título, a cidade e o estádio
 const sigla = (t) => /^[A-Z0-9.&'’-]{2,6}$/.test(t);
-function equipa(l) {
+export function equipa(l) {
   if (!l) return null;
   const c = l.clube, s = l.selecao;
   const ligaNA = !!c?.mod;
@@ -82,20 +94,20 @@ function equipa(l) {
     vistas.add(k);
     alcunhas.push({ t: a, pl: plural(a) });
   }
-  return { nome: { t: nome, pl: ligaNA }, alcunhas, cidade: c?.cidade || null, estadio: oEstadio(c?.estadio) };
+  const artigo = ligaNA ? "os" : !c ? "" : FEMININOS.has(nome) ? "a" : "o";
+  return { nome: { t: nome, pl: ligaNA, ...comArtigo(nome, artigo) }, alcunhas, cidade: c?.cidade || null, estadio: oEstadio(c?.estadio) };
 }
 
-const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-const v = (suj, sg, pl) => `${suj.t} ${suj.pl ? pl : sg}`;
-const limpo = (t) => cap(t.replace(/\s+/g, " ").replace(/\s+([,:?!])/g, "$1").trim());
+export const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+export const v = (suj, sg, pl) => `${suj.t} ${suj.pl ? pl : sg}`;
+export const limpo = (t) => cap(t.replace(/\s+/g, " ").replace(/\s+([,:?!])/g, "$1").trim());
 
 // todas as sugestões para o jogo, separadas em criativas e clássicas (sem baralhar)
 export function todosOsTitulos(ficha, jogo = {}) {
   if (!ficha?.casa || !ficha?.fora) return { criativos: [], classicos: [] };
   const H = equipa(ficha.casa), A = equipa(ficha.fora);
   const modo = MODOS[ficha.mod] || MODOS.futebol;
-  const golos = DE_GOLOS.has(ficha.mod) || !MODOS[ficha.mod];
-  const futebol = !ficha.mod || ficha.mod === "futebol";
+  const golos = DE_GOLOS.has(ficha.mod || "futebol");
   const comp = tirar(jogo.comp || ficha.prova?.nome || "").replace(/^sele[cç][aã]o:\s*/i, "");
   const cidade = tirar(H.cidade) === "—" ? "" : tirar(H.cidade);
   const ondeCasa = emCidade(H.cidade);
@@ -104,7 +116,6 @@ export function todosOsTitulos(ficha, jogo = {}) {
   // as duas equipas da mesma cidade: o visitante não «chega a Lisboa» nem «sai de Lisboa»
   const fora = ondeCasa && norm(tirar(H.cidade)) !== norm(tirar(A.cidade)) ? ondeCasa : "";
   const Ha = H.alcunhas[0] || null, Aa = A.alcunhas[0] || null;
-  const Ha2 = H.alcunhas[1] || Ha, Aa2 = A.alcunhas[1] || Aa;
   const hs = jogo.hs == null || jogo.hs === "" ? null : Number(jogo.hs);
   const as = jogo.as == null || jogo.as === "" ? null : Number(jogo.as);
   const placar = `${jogo.hs}–${jogo.as}`;
@@ -114,66 +125,14 @@ export function todosOsTitulos(ficha, jogo = {}) {
   const cla = (...ts) => { for (const t of ts) if (t) classicos.push(limpo(t)); };
   const fim = () => ({ criativos: [...new Set(criativos)], classicos: [...new Set(classicos)].filter((t) => !criativos.includes(t)) });
 
-  // ainda não começou: antevisão
-  if (hs == null || as == null || Number.isNaN(hs) || Number.isNaN(as)) {
-    cri(
-      Ha && Aa && `${Ha.t} contra ${Aa.t}: quem pisca primeiro?`,
-      Ha && Aa && `${Ha2.t} e ${Aa2.t} em rota de colisão`,
-      derbi && `Cheira a ${derbi}: ${H.nome.t} e ${A.nome.t} com contas para acertar`,
-      derbi && ondeCasa && `É dia de ${derbi} ${ondeCasa}: a cidade para`,
-      est && `${v(H.nome, "quer", "querem")} fazer ${est.do} uma fortaleza`,
-      est && `${cap(est.no)}, ${v(H.nome, "joga", "jogam")} com o 12.º jogador`,
-      `${v(A.nome, "entra", "entram")} em terreno hostil${est ? ` ${est.no}` : fora ? ` ${fora}` : ""}`,
-      Aa && fora && `${v(Aa, "chega", "chegam")} ${aCidade(fora)} de faca nos dentes`,
-      ondeCasa && `Noite grande ${ondeCasa}: ${H.nome.t} e ${A.nome.t} sem margem para errar`,
-      futebol && `Noventa minutos para decidir: ${H.nome.t} ou ${A.nome.t}?`,
-      comp && `${comp}: ${H.nome.t} e ${A.nome.t} com tudo em jogo`,
-      `Tudo a postos para ${H.nome.t}–${A.nome.t}`,
-      Ha && `${v(Ha, "afia", "afiam")} as garras para receber ${A.nome.t}`,
-    );
-    cla(
-      comp && `${comp}: ${v(H.nome, "recebe", "recebem")} ${A.nome.t}`,
-      `${H.nome.t} e ${A.nome.t} medem forças${ondeCasa ? ` ${ondeCasa}` : ""}`,
-      `Antevisão: ${H.nome.t} – ${A.nome.t}`,
-    );
-    return fim();
-  }
+  // só há sugestões com o jogo terminado
+  if (jogo.vivo || hs == null || as == null || Number.isNaN(hs) || Number.isNaN(as)) return fim();
 
   const vence = hs === as ? null : hs > as ? "casa" : "fora";
   const W = vence === "casa" ? H : A, L = vence === "casa" ? A : H;
   const Wa = W.alcunhas[0] || null, La = L.alcunhas[0] || null;
   const dif = Math.abs(hs - as), maior = Math.max(hs, as), menor = Math.min(hs, as);
   const pW = `${maior}–${menor}`;
-  const adj = (suj, sg, pl) => (suj.pl ? pl : sg);
-
-  // a decorrer
-  if (jogo.vivo) {
-    if (!vence) {
-      cri(
-        `Braço de ferro ${ondeCasa || "em campo"}: ${linha}`,
-        golos && hs === 0 && `Cadeado fechado: ${H.nome.t} e ${A.nome.t} ainda a zeros`,
-        Ha && Aa && hs === 0 && `Xadrez entre ${Ha.t} e ${Aa.t}`,
-        hs >= 1 && `Parada e resposta: ${linha}`,
-        hs >= 2 && `Loucura ${ondeCasa || "em campo"}: ${linha} e ainda há jogo`,
-        derbi && `${cap(derbi)} ao rubro: ${linha}`,
-      );
-      cla(`Em direto: ${linha}`, `Tudo empatado entre ${H.nome.t} e ${A.nome.t} (${placar})`);
-    } else {
-      cri(
-        Wa && golos && maior === 1 && menor === 0 && `${v(Wa, "morde", "mordem")} primeiro`,
-        dif >= 2 && `${v(W.nome, "põe", "põem")} a mão na vitória (${pW})`,
-        dif >= 2 && `${v(L.nome, "está", "estão")} ${adj(L.nome, "encostado", "encostados")} às cordas`,
-        dif >= modo.gole && Wa && `${v(Wa, "está", "estão")} ${adj(Wa, "imparável", "imparáveis")}`,
-        dif >= modo.gole && golos && `Festival ${ondeCasa || "em campo"}: ${linha}`,
-        dif <= modo.justa && `Tudo por decidir: ${linha}`,
-        dif <= modo.justa && La && `${v(La, "carrega", "carregam")} em busca do empate`,
-        vence === "fora" && est && `Silêncio ${est.no}: ${linha}`,
-        vence === "casa" && est && `${cap(est.o)} em festa: ${linha}`,
-      );
-      cla(`Em direto: ${linha}`, `${v(W.nome, "está", "estão")} a vencer ${L.nome.t} (${pW})`);
-    }
-    return fim();
-  }
 
   // terminou: empate
   if (!vence) {

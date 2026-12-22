@@ -53,9 +53,9 @@ export const chave = (n) => {
 };
 // duas equipas são a mesma se quase todas as palavras coincidirem; «Man United» e
 // «Manchester United» coincidem porque uma palavra que começa pela outra conta como igual
-export function simil(a, b) {
-  const A = chave(a).split(" ").filter(Boolean);
-  const B = chave(b).split(" ").filter(Boolean);
+export const palavras = (n) => chave(n).split(" ").filter(Boolean);
+export const simil = (a, b) => similPalavras(palavras(a), palavras(b));
+export function similPalavras(A, B) {
   if (!A.length || !B.length) return 0;
   let iguais = 0;
   for (const x of A) if (B.some((y) => x === y || (x.length >= 3 && y.length >= 3 && (x.startsWith(y) || y.startsWith(x))))) iguais++;

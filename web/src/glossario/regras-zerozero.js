@@ -1,5 +1,5 @@
-// As regras de escrita do zerozero: mostradas no Glossário › Declarações e dadas ao modelo de linguagem que escreve a
-// peça a partir das declarações (o servidor importa este ficheiro, por isso há uma só versão das regras)
+// As regras de escrita do zerozero, dadas ao modelo de linguagem que escreve os títulos pré-preparados
+// (server/cenarios.js importa este ficheiro)
 export const REGRAS = [
   { t: "Clareza e qualidade da escrita", r: ["Escrita clara, simples e rigorosa: informar e facilitar a compreensão.", "Equilíbrio entre concisão e criatividade.", "Evitar repetições, redundâncias e palavras desnecessárias."] },
   { t: "Títulos", r: ["Não ultrapassar 90 caracteres.", "Claros, informativos e apelativos, sem ponto final.", "Depois dos dois pontos, minúscula (exceto nomes próprios ou citações).", "Estrutura recomendada: tema principal + dois pontos + informação complementar.", "Usar citações é sempre uma boa escolha.", "Itálico num título com <i>título</i>.", "Não usar «passes» no título nem no micro-título: usar «contribuições».", "Não repetir palavras no título e no micro-título.", "Diferenciar o título para o Liveticker SIC do título para o site."] },
@@ -15,5 +15,5 @@ export const REGRAS = [
   { t: "Atenções", r: ["Lugares: usar sempre «onde».", "Não começar parágrafos seguidos pela mesma letra.", "Grupos de competição em minúscula (grupo B de qualificação para o Euro 2027).", "Entre título e corpo tem de haver repetição: a notícia é a versão completa do título.", "Micro-título obrigatório nas notícias, facultativo nas curtas.", "Dizer sempre o ano de transferência no mercado de verão ou de inverno.", "«pelo/pela» para uma coisa, «por» para várias.", "Com uma pessoa realmente importante (Messi, Cristiano Ronaldo), uma espécie de clickbait (Nem Messi teve um arranque de época igual ao que Raphinha está a fazer).", "Atenção aos tempos dos verbos."] },
 ];
 
-// as regras num texto só (para o modelo de linguagem)
-export const REGRAS_TEXTO = REGRAS.map((g, i) => `${i + 1}. ${g.t}:\n${g.r.map((x) => `- ${x}`).join("\n")}`).join("\n");
+// as regras (todas, ou só as dos temas pedidos) num texto só, para o modelo de linguagem
+export const regrasEmTexto = (temas = null) => REGRAS.filter((g) => !temas || temas.includes(g.t)).map((g, i) => `${i + 1}. ${g.t}:\n${g.r.map((x) => `- ${x}`).join("\n")}`).join("\n");

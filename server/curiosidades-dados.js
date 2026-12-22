@@ -33,12 +33,58 @@ export async function resumoEspn(slugLiga, eventId) {
   return r.json();
 }
 
+// os números das equipas da casa e de fora no resumo
+function idsEspn(r) {
+  const comps = r?.header?.competitions?.[0]?.competitors || [];
+  const id = (lado) => { const c = comps.find((x) => x.homeAway === lado); return String(c?.team?.id ?? c?.id ?? ""); };
+  return { casa: id("home"), fora: id("away") };
+}
+// os últimos resultados de uma equipa (W, D, L), do jogo mais recente para o mais antigo
+function resultadosEspn(r, id) {
+  const formas = r?.lastFiveGames || r?.boxscore?.form || [];
+  const f = formas.find((x) => String(x.team?.id) === id);
+  const ev = [...(f?.events || [])];
+  if (ev.every((e) => Date.parse(e.gameDate || e.date || ""))) ev.sort((x, y) => Date.parse(y.gameDate || y.date) - Date.parse(x.gameDate || x.date));
+  return ev.map((e) => String(e.gameResult || "").toUpperCase()).filter((x) => ["W", "D", "L"].includes(x));
+}
+const entradasEspn = (r) => (r?.standings?.groups || []).flatMap((g) => g.standings?.entries || []);
+// a posição, os pontos e os jogos de uma equipa na classificação do resumo
+function posicaoEspn(r, id) {
+  const entradas = entradasEspn(r);
+  const e = entradas.find((x) => String(x.team?.id ?? x.id) === id);
+  if (!e) return null;
+  const st = Object.fromEntries((e.stats || []).map((s) => [s.name || s.type, n(s.value)]));
+  return { rank: st.rank ?? n(e.team?.rank) ?? (entradas.indexOf(e) + 1), pts: st.points ?? null, j: st.gamesPlayed ?? null };
+}
+
+// a forma e a classificação das duas equipas, para os títulos pré-preparados (web/src/glossario/cenarios.js):
+// { forma: { casa: ["V", "E", …], fora }, tabela: { casa: { pos, pts, j }, fora } | null, equipas }
+const LETRA = { w: "V", d: "E", l: "D" };
+export function contextoEspn(r) {
+  const ids = idsEspn(r);
+  const f = (id) => resultadosEspn(r, id).map((x) => LETRA[x.toLowerCase()]);
+  const t = (id) => { const p = posicaoEspn(r, id); return p?.rank ? { pos: p.rank, pts: p.pts, j: p.j } : null; };
+  const casa = t(ids.casa), fora = t(ids.fora);
+  const grupos = r?.standings?.groups || [];
+  return {
+    forma: { casa: f(ids.casa), fora: f(ids.fora) },
+    // com vários grupos (conferências, fase de grupos), a posição de um não se compara com a do outro
+    tabela: casa && fora && grupos.length === 1 ? { casa, fora } : null,
+    equipas: grupos.length === 1 ? entradasEspn(r).length : null,
+  };
+}
+export function contextoPt(info) {
+  const l = info?.linhas || {};
+  const f = (x) => (x?.forma || []).map((r) => String(r).toUpperCase()).filter((r) => ["V", "E", "D"].includes(r));
+  const t = (x) => (x?.pos && x.j ? { pos: x.pos, pts: x.pts ?? null, j: x.j } : null);
+  const casa = t(l.casa), fora = t(l.fora);
+  return { forma: { casa: f(l.casa), fora: f(l.fora) }, tabela: casa && fora ? { casa, fora } : null, equipas: info?.equipas || null };
+}
+
 // as curiosidades do resumo da ESPN; «casa» e «fora» são os nomes que o site usa (os da ESPN podem ser outros)
 export function curiosidadesEspn(r, { casa, fora }) {
   const out = [];
-  const comps = r?.header?.competitions?.[0]?.competitors || [];
-  const idCasa = String(comps.find((c) => c.homeAway === "home")?.team?.id ?? comps.find((c) => c.homeAway === "home")?.id ?? "");
-  const idFora = String(comps.find((c) => c.homeAway === "away")?.team?.id ?? comps.find((c) => c.homeAway === "away")?.id ?? "");
+  const { casa: idCasa, fora: idFora } = idsEspn(r);
   const nomeDe = (id) => (String(id) === idCasa ? casa : String(id) === idFora ? fora : null);
 
   // os últimos confrontos (do mais recente para o mais antigo): os de headToHeadGames e os desta época (seasonseries)
@@ -79,14 +125,7 @@ export function curiosidadesEspn(r, { casa, fora }) {
   if (goleada && goleada !== jogos[0]) out.push({ texto: `A maior diferença nos jogos recentes: ${goleada.h} ${goleada.hs}–${goleada.as} ${goleada.a}${goleada.ts ? `, a ${data(goleada.ts)}` : ""}.`, fonte: "ESPN" });
 
   // a forma recente (V, E, D) de cada equipa, do jogo mais recente para o mais antigo, e as séries que dão notícia
-  const formas = r?.lastFiveGames || r?.boxscore?.form || [];
-  const resultados = (id) => {
-    const f = formas.find((x) => String(x.team?.id) === id);
-    const ev = [...(f?.events || [])];
-    if (ev.every((e) => Date.parse(e.gameDate || e.date || ""))) ev.sort((x, y) => Date.parse(y.gameDate || y.date) - Date.parse(x.gameDate || x.date));
-    return ev.map((e) => String(e.gameResult || "").toUpperCase()).filter((x) => ["W", "D", "L"].includes(x));
-  };
-  const rc = resultados(idCasa), rf = resultados(idFora);
+  const rc = resultadosEspn(r, idCasa), rf = resultadosEspn(r, idFora);
   const fCasa = forma(rc), fFora = forma(rf);
   if (fCasa || fFora) out.push({ texto: `Forma nos últimos jogos (do mais recente para o mais antigo): ${[fCasa && `${casa} ${fCasa}`, fFora && `${fora} ${fFora}`].filter(Boolean).join("; ")}.`, fonte: "ESPN" });
   for (const [nome, rs] of [[casa, rc], [fora, rf]]) {
@@ -101,15 +140,7 @@ export function curiosidadesEspn(r, { casa, fora }) {
   }
 
   // a classificação (a posição e os pontos das duas equipas)
-  const entradas = (r?.standings?.groups || []).flatMap((g) => g.standings?.entries || []);
-  const pos = (id) => {
-    const e = entradas.find((x) => String(x.team?.id ?? x.id) === id);
-    if (!e) return null;
-    const st = Object.fromEntries((e.stats || []).map((s) => [s.name || s.type, n(s.value)]));
-    const rank = st.rank ?? n(e.team?.rank) ?? (entradas.indexOf(e) + 1);
-    return { rank, pts: st.points ?? null };
-  };
-  const pc = pos(idCasa), pf = pos(idFora);
+  const pc = posicaoEspn(r, idCasa), pf = posicaoEspn(r, idFora);
   if (pc?.rank && pf?.rank) out.push({ texto: `Na classificação: ${casa} é ${ordinal(pc.rank)}${pc.pts != null ? `, com ${pontos(pc.pts)}` : ""}; ${fora} é ${ordinal(pf.rank)}${pf.pts != null ? `, com ${pontos(pf.pts)}` : ""}.`, fonte: "ESPN" });
 
   // o estádio e o árbitro

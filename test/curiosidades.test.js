@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { curiosidadesEspn, curiosidadesPt, numero, ordinal, data } from "../server/curiosidades-dados.js";
+import { contextoEspn, contextoPt, curiosidadesEspn, curiosidadesPt, numero, ordinal, data } from "../server/curiosidades-dados.js";
 import { createCuriosidades, mensagemIA } from "../server/curiosidades.js";
 
 // um resumo da ESPN com o essencial (o mesmo formato do site.api.espn.com/…/summary)
@@ -108,4 +108,20 @@ test("curiosidades: os dados vêm logo e a pesquisa na web só a pedido; sem quo
   assert.match(mensagemIA(Object.assign(new Error("x"), { codigo: "quota" })), /limite gratuito de hoje/);
   assert.match(mensagemIA(new Error("Groq (openai/gpt-oss-20b) respondeu 429: Rate limit reached")), /limite gratuito de hoje/);
   assert.match(mensagemIA(new Error("fetch failed")), /não respondeu agora/);
+});
+
+test("títulos pré-preparados: a forma e a classificação das duas equipas, da ESPN e de Portugal", () => {
+  const c = contextoEspn(RESUMO);
+  assert.deepEqual(c.forma, { casa: ["V", "V", "E"], fora: ["D", "V"] });
+  assert.deepEqual(c.tabela, { casa: { pos: 1, pts: 22, j: null }, fora: { pos: 3, pts: 9, j: null } });
+  assert.equal(c.equipas, 2);
+  // as formas vêm do jogo mais recente para o mais antigo, mesmo que a ESPN as dê por outra ordem
+  assert.deepEqual(contextoEspn(RESUMO_ATUAL).forma.casa.slice(0, 3), ["V", "D", "D"]);
+  // com grupos separados, as posições não se comparam
+  const dois = { ...RESUMO, standings: { groups: RESUMO.standings.groups[0].standings.entries.map((e) => ({ standings: { entries: [e] } })) } };
+  assert.equal(contextoEspn(dois).tabela, null);
+  assert.deepEqual(contextoEspn({}), { forma: { casa: [], fora: [] }, tabela: null, equipas: null });
+  const pt = contextoPt({ equipas: 16, linhas: { casa: { pos: 2, pts: 20, j: 9, forma: ["V", "E"] }, fora: { pos: 12, pts: 8, j: 9, forma: ["D"] } } });
+  assert.deepEqual(pt, { forma: { casa: ["V", "E"], fora: ["D"] }, tabela: { casa: { pos: 2, pts: 20, j: 9 }, fora: { pos: 12, pts: 8, j: 9 } }, equipas: 16 });
+  assert.deepEqual(contextoPt(null), { forma: { casa: [], fora: [] }, tabela: null, equipas: null });
 });

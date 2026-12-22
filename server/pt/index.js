@@ -814,6 +814,23 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
     };
   }
 
+  // Preparar jogo: os jogos agendados para os próximos dias (os das distritais com o nome da associação na prova)
+  function proximos(dias = 7, agora = Date.now()) {
+    const hoje = diaLisboa(agora);
+    return jogosPerto(agora, dias * 24).filter((j) => {
+      const comp = st.comps[j.comp];
+      return comp && visivel(comp) && j.estado === "agendado" && !j.oficial && (j.semHora ? diaLisboa(j.inicio) >= hoje : j.inicio > agora)
+        && eEquipa(j.casa) && eEquipa(j.fora) && !A_APURAR.test(j.casa) && !A_APURAR.test(j.fora);
+    }).map((j) => {
+      const comp = st.comps[j.comp];
+      const af = String(comp.org || "").startsWith("af-");
+      return {
+        id: `ag:${j.id}`, h: j.casa, a: j.fora, comp: af && ORG[comp.org]?.nome ? `${comp.nome} (${ORG[comp.org].nome})` : comp.nome, mod: comp.mod || "futebol", pais: "pt",
+        inicio: j.inicio, semHora: !!j.semHora, distrital: af,
+      };
+    });
+  }
+
   // ───────── ciclos ─────────
   async function ciclo() {
     estado.ultimoCiclo = Date.now();
@@ -1222,5 +1239,5 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
   // grupos para o filtro de ligas do site (uma entrada por organizador)
   const ligasSite = () => ORGS.map((o) => ({ key: `pt-${o.key}`, nome: `Portugal · ${o.nome}`, nome_en: `Portugal · ${o.nome}`, pais: "pt", grupo: "pt" }));
 
-  return { start, rotas, externo, evidencia, alvos, leitor, ligasSite, estado, infoJogo, _st: st, _jornadaAtual: jornadaAtual, _registarJogo: registarJogo, _upsertComp: upsertComp, _serieDe: serieDe, _tabela: tabela, _guardarPesquisa: guardarPesquisa };
+  return { start, rotas, externo, evidencia, alvos, leitor, ligasSite, estado, infoJogo, proximos, _st: st, _jornadaAtual: jornadaAtual, _registarJogo: registarJogo, _upsertComp: upsertComp, _serieDe: serieDe, _tabela: tabela, _guardarPesquisa: guardarPesquisa };
 }
