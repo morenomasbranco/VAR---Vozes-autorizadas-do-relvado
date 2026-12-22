@@ -66,8 +66,19 @@ test("tradutor: uma língua por identificar («outro», «multi») fica para o G
   const t = criarTradutor({ buscar: google(pedidos, (l) => `ES ${l}`), esperar: depressa });
   t.texto("Rubiales convicted", "es", "outro"); t.texto("Outro título", "es", "multi"); t.seguir();
   await acabar();
-  assert.equal(pedidos.length, 1);
+  assert.deepEqual(pedidos.map((p) => p.linhas), [["Rubiales convicted"], ["Outro título"]]); // um de cada vez: podem ser línguas diferentes
   assert.match(pedidos[0].url, /sl=auto&tl=es/);
+});
+
+test("tradutor: em português só pede os títulos estrangeiros", async () => {
+  const pedidos = [];
+  const t = criarTradutor({ buscar: google(pedidos, (l) => `PT ${l}`), esperar: depressa });
+  assert.equal(t.texto("Benfica vence", "pt", "pt-PT"), "Benfica vence");
+  t.texto("El Madrid golea", "pt", "es"); t.seguir();
+  await acabar();
+  assert.deepEqual(pedidos.map((p) => p.linhas), [["El Madrid golea"]]);
+  assert.match(pedidos[0].url, /sl=es&tl=pt-PT/); // português de Portugal
+  assert.equal(t.texto("El Madrid golea", "pt", "es"), "PT El Madrid golea");
 });
 
 test("tradutor: o que saiu do ecrã antes de seguir deixa de se pedir", async () => {

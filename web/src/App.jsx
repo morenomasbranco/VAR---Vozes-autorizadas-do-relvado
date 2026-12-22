@@ -393,8 +393,8 @@ const COUNTRIES = {
   tr: ["Turquia", "Turkey"], sa: ["Arábia Saudita", "Saudi Arabia"], br: ["Brasil", "Brazil"], us: ["Estados Unidos", "United States"],
   eu: ["Europa", "Europe"], un: ["Internacional", "International"],
 };
-// o servidor só completa os títulos em português; nas outras línguas, o que falta é traduzido no browser de quem lê
-// (tradutor.js), sem gastar memória do servidor
+// o servidor só completa os títulos em português; nas outras línguas, e nos títulos em português que o servidor não
+// conseguiu traduzir, é o browser de quem lê que traduz (tradutor.js), sem gastar memória do servidor
 const TRADUZIDAS = { pt: true };
 // o título precisa de tradução: não existe nesta língua, ou a notícia não passou pelo Gemini e o título
 // em português/inglês ainda é o original da fonte («tr» diz as línguas em que já foi traduzido)
@@ -402,6 +402,9 @@ const precisaTrad = (it, lang) => !it.t?.[lang] || (it.raw && (lang === "pt" || 
 // campo de texto na língua escolhida; enquanto a tradução não chega, mostra-se o que já existe
 const emLingua = (o, lang) => o?.[lang] ?? o?.pt ?? o?.en;
 const primeiraLinha = (t) => String(t || "").split("\n").map((l) => l.trim()).find(Boolean) || "";
+// o título original de uma notícia que a IA não tratou, com o mesmo corte que o servidor lhe dá
+const tituloOriginal = (it) => primeiraLinha(it.text).replace(/\s+/g, " ").slice(0, 140) || it.t?.pt || "";
+const ESPERA_SERVIDOR = 60e3; // em português, o servidor tem um minuto para traduzir uma notícia antes de o browser o fazer
 // a notícia já nasceu na língua de quem lê (a Marca em espanhol): fica o título da própria fonte, sem ida e volta pelo
 // português. Só quando é mesmo um título: curto e sem ligações
 const tituloDeOrigem = (it, lang) => {
@@ -1972,20 +1975,20 @@ export default function App() {
 
   const ui = useMemo(() => ({ ...UI.pt, ...UI[lang] }), [lang]);
   const f = (t, v) => frase(lang, t, v);
-  const tr = (texto, de) => (lang === "pt" ? texto : tradutor.texto(texto, lang, de)); // texto de uma fonte, na língua escolhida
-  // título e pontos na língua escolhida. Em português vêm do servidor; nas outras línguas, o que a notícia não trouxer é
-  // traduzido aqui, só para o que está no ecrã
+  const tr = (texto, de) => tradutor.texto(texto, lang, de); // texto de uma fonte, na língua escolhida
+  // título e pontos na língua escolhida: os que a notícia traz do servidor ou, quando não os traz, a tradução feita aqui,
+  // só para o que está no ecrã
   const T = (it) => {
-    if (lang === "pt" || !precisaTrad(it, lang)) return emLingua(it.t, lang) || "";
+    if (!precisaTrad(it, lang) || (lang === "pt" && (!it.raw || it.orig === "pt" || now - it.ts < ESPERA_SERVIDOR))) return emLingua(it.t, lang) || "";
     // por tratar pela IA: parte-se do original, a não ser que não se saiba a língua dele e já haja título em português
     const doOriginal = it.raw && !(it.tr?.pt && !/^[a-z]{2}$/.test(it.orig || ""));
-    return tituloDeOrigem(it, lang) || (doOriginal ? tr(primeiraLinha(it.text) || it.t?.pt || "", it.orig) : tr(emLingua(it.t, "pt") || "", "pt"));
+    return tituloDeOrigem(it, lang) || (doOriginal ? tr(tituloOriginal(it), it.orig) : tr(emLingua(it.t, "pt") || "", "pt"));
   };
   const B = (it, quantos) => (lang === "pt" || it.b?.[lang] ? emLingua(it.b, lang) || [] : (it.b?.pt || []).slice(0, quantos).map((b) => tr(b, "pt")));
   // o texto de uma notícia para a arrumar nas colunas (sempre em português) e para a pesquisa (também na língua
   // escolhida), sem mandar traduzir o que não está no ecrã
   const emPt = (it) => [emLingua(it.t, "pt") || "", ...(emLingua(it.b, "pt") || [])];
-  const paraPesquisa = (it) => (lang === "pt" ? emPt(it) : [...emPt(it), it.t?.[lang], ...emPt(it).map((x) => tradutor.jaTem(x, lang)), tradutor.jaTem(primeiraLinha(it.text), lang)].filter(Boolean));
+  const paraPesquisa = (it) => [...emPt(it), it.t?.[lang], ...emPt(it).map((x) => tradutor.jaTem(x, lang)), tradutor.jaTem(tituloOriginal(it), lang)].filter(Boolean);
   useEffect(() => { tradutor.seguir(); }); // depois de cada desenho, pede o que ficou por traduzir
   const lingua = { lang, locale: ui.locale, f, tr };
   const live = !paused && conn === "ok" && xStatus === "ligado";
@@ -2618,7 +2621,7 @@ export default function App() {
                           <li key={l.id}><button className="srcrow" lang={l.locale} aria-pressed={lang === l.id} onClick={() => escolherLingua(l.id)}><span className="box">{lang === l.id && <Check size={12} strokeWidth={3} />}</span><span className="nm">{l.nome}</span></button></li>
                         ))}
                       </ul>
-                      {lang !== "pt" && <p className="muted small">{f(tradutor.emPausa()
+                      {lang === "pt" && !tradutor.emPausa() ? <p className="muted small">Os títulos estrangeiros ainda por traduzir passam pelo Google Tradutor à medida que aparecem no ecrã.</p> : <p className="muted small">{f(tradutor.emPausa()
                         ? "O Google Tradutor não está a responder: as notícias ficam na língua em que estão. Podes usar o «Traduzir página» do teu browser."
                         : "Os menus estão traduzidos; as notícias passam pelo Google Tradutor à medida que aparecem no ecrã.")}</p>}
                       <p className="muted small">{f("Outra língua? Usa o «Traduzir página» do teu browser.")}</p>
@@ -2936,7 +2939,7 @@ export default function App() {
                                       <span className="muted ctime" translate="no" title={new Date(x.ts).toLocaleString(ui.locale)}>{quando(x)}</span>
                                     </div>
                                     <h3 className="ctitle">
-                                      <a href={x.url} target="_blank" rel="noreferrer" title={x.titulo_pt || lang !== "pt" ? x.titulo : undefined}>{lang === "pt" ? x.titulo_pt || x.titulo : tr(x.titulo, x.lang || "pt")}</a>
+                                      <a href={x.url} target="_blank" rel="noreferrer" title={x.titulo_pt || lang !== "pt" ? x.titulo : undefined}>{(lang === "pt" && x.titulo_pt) || tr(x.titulo, x.lang || "pt")}</a>
                                     </h3>
                                   </li>
                                 ))}

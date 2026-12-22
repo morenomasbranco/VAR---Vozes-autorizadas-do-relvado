@@ -1,10 +1,12 @@
-// Tradução das notícias para quem escolhe outra língua. É o browser de cada visitante que pede ao Google Tradutor
-// público (grátis e sem chave) só os textos que tem no ecrã: não há nenhum tradutor instalado, e o servidor do site não
-// faz os pedidos nem guarda as traduções. Elas vivem na página aberta e desaparecem quando se fecha.
+// Tradução das notícias para a língua escolhida (e, em português, dos títulos estrangeiros que o servidor não conseguiu
+// traduzir). É o browser de cada visitante que pede ao Google Tradutor público (grátis e sem chave) só os textos que tem
+// no ecrã: não há nenhum tradutor instalado, e o servidor do site não faz os pedidos nem guarda as traduções. Elas vivem
+// na página aberta e desaparecem quando se fecha.
 // Se o Google recusar, descansa um minuto e o texto fica na língua em que está.
 import { clubeFixo } from "./nomes-fixos.js";
 
-const ENDERECO = (de, para) => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${de || "auto"}&tl=${para}&dt=t`;
+const NO_GOOGLE = { pt: "pt-PT" }; // só «pt» dá português do Brasil
+const ENDERECO = (de, para) => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${de || "auto"}&tl=${NO_GOOGLE[para] || para}&dt=t`;
 const MAX_CHARS = 3000; // por pedido
 const MAX_LINHAS = 40;
 const INTERVALO = 350; // entre pedidos
@@ -67,7 +69,8 @@ export function criarTradutor({ avisar = () => {}, buscar = (...a) => fetch(...a
         let chars = 0;
         for (const [k, x] of porFazer) {
           if (x.para !== primeiro.para || x.de !== primeiro.de) continue;
-          if (itens.length && (itens.length >= MAX_LINHAS || chars + x.texto.length > MAX_CHARS)) break;
+          // sem se saber a língua, vai um texto por pedido: o Google só reconhece uma língua em cada um
+          if (itens.length && (!x.de || itens.length >= MAX_LINHAS || chars + x.texto.length > MAX_CHARS)) break;
           itens.push({ k, texto: x.texto });
           chars += x.texto.length;
         }

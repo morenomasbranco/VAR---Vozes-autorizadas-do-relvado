@@ -99,6 +99,18 @@ if (await p.locator(".lingbtn").count()) {
   p.on("response", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.status()); });
   p.on("requestfailed", (r) => { if (/translate\.googleapis/.test(r.url())) google.push(r.failure()?.errorText); });
   const titulos = () => p.$$eval(".ctitle", (l) => l.slice(0, 40).map((x) => x.textContent));
+  // em português: os títulos estrangeiros que o servidor não traduziu e que o browser tem de traduzir
+  if (process.env.LOCAL) {
+    await p.waitForTimeout(8000);
+    const itens = await fetch(`${SITE}/api/items?limit=400`).then((r) => r.json()).catch(() => []);
+    const originais = new Set(itens.filter((x) => x.raw && x.orig && x.orig !== "pt" && !x.tr?.pt && Date.now() - x.ts > 120e3).map((x) => String(x.t?.pt || "").replace(/==/g, "")));
+    const vistos = await titulos(), porTraduzir = vistos.filter((t) => originais.has(t));
+    linha(`\nportuguês: ${porTraduzir.length} de ${vistos.length} títulos ainda na língua de origem · pedidos ao Google: ${google.length} (${[...new Set(google)].join(", ")})`);
+    for (const t of porTraduzir.slice(0, 8)) linha("    ficou:", t.slice(0, 120));
+    for (const t of vistos.slice(0, 12)) linha("   ", t.slice(0, 130));
+    for (const tl of ["pt", "pt-PT"]) linha(`    ${tl}:`, await p.evaluate((l) => fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=es&tl=${l}&dt=t`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: `q=${encodeURIComponent("El portero del equipo sube al autobús. El entrenador está hablando con el delantero en el vestuario.")}` }).then((r) => r.json()).then((d) => d[0].map((x) => x[0]).join("")).catch((e) => e.message), tl));
+    google.length = 0;
+  }
   const antes = new Set(await titulos());
   await p.locator(".lingbtn").dispatchEvent("click");
   await p.locator(".lingmenu .srcrow", { hasText: "Español" }).dispatchEvent("click");
