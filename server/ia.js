@@ -67,12 +67,12 @@ function raciocinio(modelo, esforco) {
 
 async function groq({ sistema, pedido, pesquisa, temperatura, modelosGroq, esforco }) {
   const cab = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` };
-  const candidatos = pesquisa ? GROQ_PESQUISA() : (modelosGroq || GROQ_TEXTO()).map((modelo) => ({ modelo }));
+  const candidatos = pesquisa ? GROQ_PESQUISA() : (modelosGroq || GROQ_TEXTO()).map((m) => (typeof m === "string" ? { modelo: m } : m));
   let ultimo = null;
   for (let i = 0; i < candidatos.length; i++) {
     const c = candidatos[i];
     if (pausaModelo[c.modelo] > Date.now()) { ultimo ||= Object.assign(new Error(`Groq (${c.modelo}) sem quota até ${new Date(pausaModelo[c.modelo]).toISOString()}`), { status: 429 }); continue; }
-    const pensar = raciocinio(c.modelo, esforco);
+    const pensar = raciocinio(c.modelo, c.esforco || esforco);
     const res = await fetch(`${GROQ_API}/chat/completions`, {
       method: "POST", headers: cab, signal: AbortSignal.timeout(PRAZO),
       body: JSON.stringify({
@@ -142,10 +142,11 @@ const MSG_QUOTA = "a IA gratuita chegou ao limite de hoje; volta a tentar mais t
 
 // pede a um motor de cada vez até um responder com JSON; devolve { json, motor, modelo, tokens }
 // «motores» limita os motores (a tradução das notícias não usa o Claude, que é pago) e «modelosGroq» muda a ordem dos
-// modelos do Groq (cada uso gasta de preferência a quota de um modelo diferente)
+// modelos do Groq (cada uso gasta de preferência a quota de um modelo diferente); um modelo pode ir como
+// { modelo, esforco }, com um raciocínio só para ele
 export async function pedirIA({ sistema, pedido, pesquisa = false, temperatura = 0.4, uso = "", motores: so = null, modelosGroq = null, esforco = null }) {
   // a pausa de um motor sem quota é por lista de modelos (a do Groq para a tradução não pára os outros usos)
-  const chavePausa = (m) => (m === "groq" && modelosGroq ? `groq:${modelosGroq.join(",")}` : m);
+  const chavePausa = (m) => (m === "groq" && modelosGroq ? `groq:${modelosGroq.map((x) => x.modelo || x).join(",")}` : m);
   const motores = motoresIA().filter((m) => !(pausa[chavePausa(m)] > Date.now()) && (!so || so.includes(m)));
   if (!motoresIA().length) throw Object.assign(new Error("a IA não está configurada no servidor"), { status: 503, codigo: "sem-chave", detalhe: "não há nenhuma chave de IA no servidor (GROQ_API_KEY, GEMINI_API_KEY ou ANTHROPIC_API_KEY)" });
   if (!motores.length) throw Object.assign(new Error(MSG_QUOTA), { status: 503, codigo: "quota", detalhe: "todos os motores em pausa por falta de quota" });
