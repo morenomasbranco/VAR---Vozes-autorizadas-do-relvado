@@ -2,7 +2,7 @@
 // títulos que os jornais generalistas já trazem no feed e que o VAR deita fora por não serem de desporto (sources/rss.js).
 // Guarda dois dias em memória; ao arrancar, enche-se com o que os feeds tiverem.
 import { norm } from "./util.js";
-import { HORAS_ATUAL, sensivel, temasDaAtualidade } from "../web/src/glossario/atualidade.js";
+import { HORAS_ATUAL, temasDaAtualidade } from "../web/src/glossario/atualidade.js";
 
 const MAX = 1500;
 export function createAtualidade() {
@@ -27,19 +27,6 @@ export function createAtualidade() {
     if (Math.abs(agora - cache.ts) > 60e3) cache = { ts: agora, temas: temasDaAtualidade(recentes(agora), agora) };
     return cache.temas;
   }
-  // as notícias para a IA: primeiro as dos temas, depois as mais recentes, no máximo três de cada jornal; sem as sensíveis
-  function titulares(agora = Date.now(), quantas = 14) {
-    const out = temas(agora).map((x) => x.titular);
-    const porJornal = new Map();
-    for (const x of recentes(agora)) {
-      if (out.length >= quantas) break;
-      const n = porJornal.get(x.fonte) || 0;
-      if (n >= 3 || sensivel(x.t) || out.includes(x.t)) continue;
-      porJornal.set(x.fonte, n + 1);
-      out.push(x.t);
-    }
-    return out.slice(0, quantas);
-  }
   const estado = () => ({ guardadas: lista.size, jornais: [...new Set([...lista.values()].map((x) => x.fonte))], temas: temas() });
-  return { juntar, temas, titulares, estado };
+  return { juntar, temas, estado };
 }

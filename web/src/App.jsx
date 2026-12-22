@@ -594,16 +594,9 @@ const VTXT = {
 const vFonte = (s) => (s.subreddit ? `r/${s.subreddit}` : s.canal === "vsports" ? "VSPORTS" : s.canal === "sporttv" ? "Sport TV" : s.canal === "streamain" ? "Streamain" : /^ig:/.test(s.canal || "") ? `@${s.canal.slice(3)}` : s.canal ? `t.me/${s.canal}` : s.fonte);
 
 // os vídeos do Reddit vêm em HLS (com som); o Safari toca-os diretamente, os outros browsers com o hls.js,
-// que só é descarregado quando alguém carrega em «Ver vídeo»
+// que só é descarregado quando faz falta (vem do próprio site: um bloqueador de anúncios não o apanha)
 let hlsJs = null;
-const carregaHls = () => (hlsJs ||= new Promise((ok, falha) => {
-  if (window.Hls) return ok(window.Hls);
-  const sc = document.createElement("script");
-  sc.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js";
-  sc.onload = () => ok(window.Hls);
-  sc.onerror = falha;
-  document.head.appendChild(sc);
-}));
+const carregaHls = () => (hlsJs ||= import("hls.js").then((m) => m.default).catch((e) => { hlsJs = null; throw e; }));
 function VideoHls({ src, mp4, auto = false, onFalha, ...ev }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -633,11 +626,12 @@ function VideoHls({ src, mp4, auto = false, onFalha, ...ev }) {
     return () => { parado = true; el.onerror = null; hls?.destroy(); };
   }, [src, mp4]); // eslint-disable-line react-hooks/exhaustive-deps
   return auto ? <video ref={ref} className="vplayer" muted loop playsInline autoPlay {...ev} />
-    : <video ref={ref} className="vplayer" muted controls playsInline onLoadedMetadata={(e) => semImagem(e) && onFalha?.()} />;
+    : <video ref={ref} className="vplayer" muted controls playsInline onTimeUpdate={(e) => semImagem(e) && onFalha?.()} />;
 }
 // o browser abriu o ficheiro mas não consegue mostrar a imagem (codec que não conhece, como o HEVC no Chrome e no
-// Edge do Windows sem a extensão): fica só com o som, ou preto
-const semImagem = (e) => e.currentTarget.videoWidth === 0 && e.currentTarget.videoHeight === 0;
+// Edge do Windows sem a extensão): fica só com o som, ou preto. Só se sabe com o vídeo a andar: no Safari, um vídeo em
+// HLS abre com o tamanho a zero e só depois diz qual é
+const semImagem = (e) => e.currentTarget.currentTime > 2 && e.currentTarget.videoWidth === 0 && e.currentTarget.videoHeight === 0;
 
 // Reprodução automática em miniatura: o vídeo só é carregado e posto a tocar (sem som) quando o cartão está à vista,
 // e pára quando sai do ecrã — assim a página aguenta muitos vídeos ao mesmo tempo
@@ -772,7 +766,7 @@ function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, min
         ) : playing && v.embed ? (
           v.embed.tipo === "iframe" ? <iframe src={semSom(v.embed.src)} title={v.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
             : v.embed.tipo === "hls" ? <VideoHls src={v.embed.src} mp4={doServidor(v.embed.mp4)} onFalha={() => setFalhou(true)} />
-              : <video className="vplayer" src={doServidor(v.embed.src)} muted controls autoPlay playsInline onError={() => setFalhou(true)} onLoadedMetadata={(e) => semImagem(e) && setFalhou(true)} />
+              : <video className="vplayer" src={doServidor(v.embed.src)} muted controls autoPlay playsInline onError={() => setFalhou(true)} onTimeUpdate={(e) => semImagem(e) && setFalhou(true)} />
         ) : (
           <button className="vplay" onClick={() => (v.embed ? onPlay(v.video_id) : window.open(link, "_blank", "noopener"))} aria-label={tx.watch}>
             <VideoImg v={v} onEscuro={onEscuro} />
