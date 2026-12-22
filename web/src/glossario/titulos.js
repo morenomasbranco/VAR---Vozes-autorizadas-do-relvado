@@ -71,10 +71,10 @@ export function plural(alcunha) {
 // das ligas norte-americanas «os», e as seleções e os clubes que o glossário não conhece ficam sem artigo
 const FEMININOS = new Set(["Académica", "Oliveirense", "Sanjoanense", "União de Leiria", "Lusitânia Lourosa", "Juventus", "Roma", "Lazio", "Atalanta", "Fiorentina", "Udinese",
   "Sampdoria", "Cremonese", "Salernitana", "Real Sociedad", "Chapecoense"]);
-// o nome com as preposições e o artigo certo: { o: "o Benfica", a: "ao Benfica", com: "com o Benfica", para: "para o Benfica" }
+// o nome com as preposições e o artigo certo: { o: "o Benfica", a: "ao Benfica", com: "com o Benfica", para: "para o Benfica", de: "do Benfica" }
 export function comArtigo(t, art) {
   const o = art ? `${art} ${t}` : t;
-  return { o, a: art === "a" ? `à ${t}` : art ? `a${art} ${t}` : `a ${t}`, com: `com ${o}`, para: `para ${o}` };
+  return { o, a: art === "a" ? `à ${t}` : art ? `a${art} ${t}` : `a ${t}`, com: `com ${o}`, para: `para ${o}`, de: art ? `d${art} ${t}` : `de ${t}` };
 }
 
 // a equipa como sujeito do título: o nome (como o glossário o escreve), as alcunhas que servem num título, a cidade e o estádio

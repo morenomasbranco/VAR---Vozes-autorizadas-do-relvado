@@ -269,10 +269,16 @@ function ListaTitulos({ titulos }) {
   );
 }
 
-// depois do jogo: as sugestões de títulos para o resultado que houve (primeiro as da época do ano)
-function Titulos({ ficha, jogo }) {
+// depois do jogo: as sugestões de títulos para o resultado que houve (primeiro as da época do ano e da atualidade)
+function Titulos({ API, ficha, jogo }) {
   const [volta, setVolta] = useState(0);
-  const titulos = useMemo(() => [...titulosDaEpoca(ficha, jogo, { volta }), ...titulosDoJogo(ficha, jogo, volta).map((t) => ({ t }))], [ficha, jogo, volta]);
+  const [temas, setTemas] = useState([]); // de que se está a falar no país e no mundo
+  useEffect(() => {
+    let vivo = true;
+    fetch(`${API}/api/glossario/atualidade`).then((r) => r.json()).then((l) => { if (vivo && Array.isArray(l)) setTemas(l); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [API]);
+  const titulos = useMemo(() => [...titulosDaEpoca(ficha, jogo, { volta, temas }), ...titulosDoJogo(ficha, jogo, volta).map((t) => ({ t }))], [ficha, jogo, volta, temas]);
   if (!titulos.length) return null;
   return (
     <div className="gfcard gflarga gtits">
@@ -318,7 +324,9 @@ function Cenarios({ API, ficha, jogo }) {
     const f = forma?.[lado] || [], t = tabela?.[lado];
     return (f.length > 0 || t) && <span key={lado}><b>{nome}</b>{t && ` ${t.pos}.º${t.pts != null ? ` (${t.pts} pts)` : ""}`}{f.length > 0 && <> <span className="gforma" title="Últimos jogos, do mais recente para o mais antigo">{f.map((x, i) => <i key={i} className={`f${x}`}>{x}</i>)}</span></>}</span>;
   };
-  const noticias = [...(info?.noticias?.casa || []), ...(info?.noticias?.fora || [])].filter((n, i, l) => l.findIndex((m) => m.t === n.t) === i);
+  // os temas da atualidade que dizem respeito ao país do jogo (ou ao mundo)
+  const temas = (info?.noticias?.atualidade || []).filter((t) => !t.pais || ficha.paises.some((p) => p.n === t.pais));
+  const noticias = [...(info?.noticias?.casa || []), ...(info?.noticias?.fora || []), ...temas.map((t) => ({ t: t.titular, url: t.url }))].filter((n, i, l) => l.findIndex((m) => m.t === n.t) === i);
   return (
     <div className="gfcard gflarga gtits gcens">
       <p className="gmod gtitcab">Títulos pré-preparados
@@ -329,6 +337,7 @@ function Cenarios({ API, ficha, jogo }) {
       </p>
       <p className="gbases">
         {epocas.length > 0 && <span>🗓 <b>{epocas.join(" · ")}</b></span>}
+        {temas.length > 0 && <span title="De que se está a falar nas notícias">📰 <b>{temas.map((t) => t.nome).join(" · ")}</b></span>}
         {estado("casa", cenarios[0].lados[0].nome)}
         {estado("fora", cenarios[0].lados[1].nome)}
       </p>
@@ -447,7 +456,7 @@ function FichaDoJogo({ API, ficha, jogo, minha, alternar, termos, ideias }) {
   return (
     <section className="gficha" aria-label="Palavras para este jogo">
       <div className="gfcards">
-        {jogo.ft ? <Titulos ficha={ficha} jogo={jogo} /> : <Cenarios API={API} ficha={ficha} jogo={jogo} />}
+        {jogo.ft ? <Titulos API={API} ficha={ficha} jogo={jogo} /> : <Cenarios API={API} ficha={ficha} jogo={jogo} />}
         <Curiosidades API={API} jogo={jogo} ficha={ficha} ideias={ideias} />
         {lado(ficha.casa, "Casa · visitado")}
         {lado(ficha.fora, "Fora · visitante")}

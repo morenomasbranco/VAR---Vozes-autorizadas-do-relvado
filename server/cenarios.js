@@ -3,6 +3,7 @@
 // - a forma e a classificação das duas equipas: do resumo da ESPN ou do que o site tem de Portugal; se o jogo não está
 //   em nenhum dos dois (escolhido à mão, por exemplo), só a classificação da liga na ESPN;
 // - as notícias dos últimos dias sobre cada equipa e as mais fortes do momento, das que o site já recolheu;
+// - a atualidade do país e do mundo (server/atualidade.js): os temas de que se fala agora;
 // - com ?ia=1, títulos escritos por um modelo de linguagem (server/ia.js) a partir desses dados e da época do ano. Só
 //   recebe factos do site e não pode dar o resultado, marcadores ou minutos; o que vier com isso é deitado fora. Ficam
 //   guardados três horas para o mesmo jogo não gastar a quota outra vez.
@@ -39,11 +40,19 @@ const peso = (it, agora) => (it.imp || 0) * 18 - (agora - it.ts) / 3600e3; // um
 const curta = (it) => ({ t: texto(it), url: it.url || null, ts: it.ts });
 
 /* ───── IA ───── */
+// os modelos do Groq para os títulos: os que escrevem melhor português primeiro (os pequenos dão frases sem sentido). São
+// poucos pedidos, por isso podem gastar da quota do «Neste dia»; sem nenhum destes, passa-se ao motor seguinte
+const MODELOS_TITULOS = () => [process.env.IA_GROQ_MODEL, "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile"].filter(Boolean);
 const SISTEMA = `És o editor de desporto do zerozero e tens fama de fazer os títulos mais criativos da imprensa portuguesa. Preparas títulos de crónicas para um jogo que AINDA NÃO SE JOGOU, para cada desfecho possível, prontos a usar mal o jogo acabe.
 
-Criatividade: trocadilhos, expressões populares, provérbios virados do avesso, referências à época do ano (Natal, Reis, Carnaval, Páscoa, Santos Populares…) e às notícias que correm sobre as equipas ou sobre o desporto. Varia a construção e a ideia: não repitas a mesma graça nem a mesma palavra-chave em mais de dois títulos. Um título tem de se perceber à primeira.
+Criatividade: trocadilhos, expressões populares, provérbios virados do avesso, referências à época do ano (Natal, Reis, Carnaval, Páscoa, Santos Populares…), às notícias que correm sobre as equipas ou sobre o desporto e à atualidade do país e do mundo (por exemplo, com uma tempestade nas notícias: «Tempestade afeta o Benfica: três pontos perdidos na Amoreira»; o assunto tem de estar no pedido). Nunca brinques com mortes, feridos, guerras, crimes, doenças ou tragédias. Varia a construção e a ideia: não repitas a mesma graça nem a mesma palavra-chave em mais de dois títulos.
 
-O que podes usar: só os factos que vêm no pedido (forma, classificação, notícias, alcunhas, estádio, cidade, data). Nunca inventes nomes de jogadores ou de treinadores, séries, recordes, posições ou castigos. Como o jogo ainda não se jogou, nunca escrevas o resultado, quem marcou, o minuto, nem como foi o jogo (goleada, reviravolta, penáltis).
+Um título tem de se perceber à primeira, por quem não leu o pedido:
+- diz sempre quem ganhou, quem perdeu ou que houve empate, com o nome, uma alcunha ou a cidade da equipa. Certo: «Prenda no sapatinho: Benfica vence Famalicão». Errado: «Cavaleiros sem neve: o gelo não se comporta»;
+- a graça liga-se ao desfecho e a frase está correta e completa. Se a ideia não der uma frase natural, escolhe outra mais simples;
+- nada de citações: ninguém disse nada, porque o jogo ainda não se jogou.
+
+O que podes usar: só os factos que vêm no pedido (forma, classificação, notícias, atualidade, alcunhas, estádio, cidade, data). Nunca inventes nomes de jogadores ou de treinadores, séries, recordes, posições ou castigos. Como o jogo ainda não se jogou, nunca escrevas o resultado, quem marcou, o minuto, nem como foi o jogo (goleada, reviravolta, penáltis).
 
 Português de Portugal, nunca do Brasil. Até 85 caracteres. As regras da casa:
 ${regrasEmTexto(["Títulos", "Nomes próprios", "Números"])}
@@ -78,6 +87,7 @@ export function pedidoDosCenarios(q, ficha, contexto, noticias, agora = Date.now
     lado("casa", "Equipa da casa"),
     lado("fora", "Equipa de fora"),
     noticias.gerais?.length && `Outras notícias do momento (só se derem um bom trocadilho):\n${noticias.gerais.map((n) => `- ${n.t}`).join("\n")}`,
+    noticias.titulares?.length && `Atualidade do país e do mundo (títulos dos jornais de hoje; usa um ou dois destes assuntos nos títulos, se derem uma boa ligação ao jogo):\n${noticias.titulares.map((t) => `- ${t}`).join("\n")}`,
     SEM_EMPATE.has(d.mod) ? "Nesta modalidade não há empates: deixa a lista «empate» vazia." : null,
   ].filter(Boolean).join("\n");
 }
@@ -86,6 +96,7 @@ export function pedidoDosCenarios(q, ficha, contexto, noticias, agora = Date.now
 export function limparTitulo(t) {
   const s = arrumar(ptbr(String(t || "").replace(/==|<\/?[ib]>|[*_`]/g, "").replace(/^["“«]([^"”»]*)["”»]$/, "$1"))).replace(/\s*\.$/, "").trim();
   if (s.length < 12 || s.length > MAX_TITULO || /\n/.test(s)) return null;
+  if (/«[^»]*\s[^»]*»|"[^"]*\s[^"]*"|“[^”]*\s[^”]*”/.test(s)) return null; // uma citação antes do jogo é inventada
   if (/\d+\s?[-–x]\s?\d+|\d+\s?['’′]|\baos \d+ minutos\b|\b(hoje|ontem|amanhã)\b/i.test(s)) return null;
   return s[0].toUpperCase() + s.slice(1);
 }
@@ -115,7 +126,7 @@ export function mensagemCenarios(e) {
 }
 
 // «dadosDoJogo(q)» devolve { espn: { slug, id } | null, pt: info | null } e «itens()» as notícias guardadas
-export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens = () => [], ligas = [], espn = resumoEspn, tabela = tabelaEspn, ia = pedirIA } = {}) {
+export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens = () => [], ligas = [], atualidade = null, espn = resumoEspn, tabela = tabelaEspn, ia = pedirIA } = {}) {
   const dados = new Map(); // jogo → { ts, contexto }
   const tabelas = new Map(); // liga → { ts, linhas }
   const escritos = new Map(); // jogo e volta → { ts, dados } ou { promessa }
@@ -164,8 +175,8 @@ export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens
     const c = escritos.get(k);
     if (c?.dados && Date.now() - c.ts < PRAZO_IA) return Promise.resolve(c.dados);
     if (c?.promessa) return c.promessa;
-    const pedido = `${pedidoDosCenarios(q, ficha, contexto, noticias)}${q.volta ? `\n\nJá tens uma primeira lista de títulos para este jogo: foge às ideias mais óbvias e procura outras (lista ${q.volta + 1}).` : ""}`;
-    const promessa = ia({ sistema: SISTEMA, pedido, temperatura: 0.9, uso: "títulos", esforco: "low" })
+    const pedido = `${pedidoDosCenarios(q, ficha, contexto, { ...noticias, titulares: atualidade?.titulares() || [] })}${q.volta ? `\n\nJá tens uma primeira lista de títulos para este jogo: foge às ideias mais óbvias e procura outras (lista ${q.volta + 1}).` : ""}`;
+    const promessa = ia({ sistema: SISTEMA, pedido, temperatura: 0.9, uso: "títulos", esforco: "medium", modelosGroq: MODELOS_TITULOS() })
       .then((r) => {
         const cenarios = lerCenarios(r.json, { semEmpate: SEM_EMPATE.has(ficha.mod) });
         if (!quantos(cenarios)) throw new Error("a IA não trouxe títulos que sirvam");
@@ -199,7 +210,7 @@ export function createCenarios({ log = () => {}, dadosDoJogo = () => ({}), itens
     const usadas = new Set([...casa, ...fora].map((n) => n.t));
     const agora = Date.now();
     const gerais = noticiasBoas(todas, agora, 36).filter((it) => it.imp >= 4 && !usadas.has(texto(it))).sort((a, b) => peso(b, agora) - peso(a, agora)).slice(0, 6).map(curta);
-    const noticias = { casa, fora, gerais };
+    const noticias = { casa, fora, gerais, atualidade: atualidade?.temas(agora) || [] };
     const out = { contexto, noticias, ia: null, iaErro: null };
     if (p.ia) {
       try { out.ia = await daIA(q, ficha, contexto, noticias, `${k}|${q.volta}`); } catch (e) { out.iaErro = mensagemCenarios(e); }

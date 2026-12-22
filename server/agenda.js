@@ -1,6 +1,7 @@
 // Preparar jogo: os jogos por realizar nos próximos dias, para se escolher um antes de ele começar. Vêm de três sítios:
 // - ESPN: os jogos por começar que o ciclo dos resultados em direto já vai lendo (ver()), e a semana seguinte de cada
-//   liga do ligas.json, pedida de seis em seis horas (o basquetebol e as outras ligas com jogos todos os dias, só dois dias);
+//   liga do ligas.json, pedida de seis em seis horas (o basquetebol e as outras ligas com jogos todos os dias, só dois dias).
+//   A ESPN recusa intervalos de datas (400), por isso pede-se um dia de cada vez, só os que têm jogos no calendário da liga;
 // - Portugal (server/pt): os jogos agendados que o site tem, dos nacionais às distritais;
 // - a grelha do Zapping do zerozero: os jogos com transmissão que os outros dois não têm (modalidades, por exemplo).
 import { norm, sleep } from "./util.js";
@@ -46,9 +47,27 @@ async function buscarEspn(url) {
   return r.json();
 }
 
+// os dias com jogos entre «de» e «ate» (AAAAMMDD), pelo calendário que vem no scoreboard da liga: uma lista de dias, ou
+// (nas taças) as fases com o primeiro e o último dia, que se pedem inteiras
+export function diasComJogos(j, de, ate) {
+  const out = new Set();
+  const cal = (j?.leagues || []).flatMap((l) => l.calendar || []);
+  const todos = [];
+  for (let t = Date.parse(`${de.slice(0, 4)}-${de.slice(4, 6)}-${de.slice(6)}T12:00Z`); ymd(t) <= ate; t += 86400e3) todos.push(ymd(t));
+  const dia = (s) => { const t = Date.parse(s); return t ? ymd(t) : null; };
+  for (const c of cal) {
+    if (typeof c === "string") { const d = dia(c); if (d && d >= de && d <= ate) out.add(d); continue; }
+    for (const f of c?.entries?.length ? c.entries : [c]) {
+      const i = dia(f?.startDate), n = dia(f?.endDate) || i;
+      if (i) for (const d of todos) if (d >= i && d <= n) out.add(d);
+    }
+  }
+  return [...out].sort();
+}
+
 export function createAgenda({ ligas = [], portugal = () => [], zapping = () => [], log = () => {}, buscar = buscarEspn } = {}) {
   const espn = new Map(); // id do jogo na ESPN (ou no Sofascore) → jogo por realizar
-  const estado = { lidas: 0, falhadas: {}, ultima: null };
+  const estado = { lidas: 0, dias: 0, falhadas: {}, ultima: null };
   let cache = { ts: 0, lista: [] };
 
   // cada jogo que o ciclo dos resultados lê: os que estão por começar entram, os que começaram saem
@@ -66,8 +85,14 @@ export function createAgenda({ ligas = [], portugal = () => [], zapping = () => 
     for (const lg of ligas.filter((l) => l.espn)) {
       const dias = lg.espn.startsWith("soccer/") ? DIAS : 2;
       try {
-        const j = await buscar(`${scoreboardUrl(lg)}?dates=${ymd(agora)}-${ymd(agora + dias * 86400e3)}`);
-        for (const ev of j.events || []) ver(normalizeEvent(ev), lg, agora);
+        const ler = (j) => { for (const ev of j.events || []) ver(normalizeEvent(ev), lg, agora); return j; };
+        const atual = ler(await buscar(scoreboardUrl(lg)));
+        // (a ESPN arruma os jogos pela data americana: os desta madrugada ainda são de ontem)
+        for (const d of diasComJogos(atual, ymd(agora - 5 * 3600e3), ymd(agora + dias * 86400e3))) {
+          await sleep(buscar === buscarEspn ? 700 : 0);
+          ler(await buscar(`${scoreboardUrl(lg)}?dates=${d}`));
+          estado.dias++;
+        }
         estado.lidas++;
         delete estado.falhadas[lg.nome];
       } catch (e) { estado.falhadas[lg.nome] = e.message; } // ficam os jogos que o ciclo dos resultados já trouxe

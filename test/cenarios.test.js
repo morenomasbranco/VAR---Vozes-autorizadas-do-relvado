@@ -4,7 +4,7 @@ import { fichaDoJogo } from "../web/src/glossario/jogo.js";
 import { epocasDoJogo, pascoa } from "../web/src/glossario/epocas.js";
 import { cenariosDoJogo, favorito, leitura, pistasDasNoticias, seriesDe, tipoDaProva, titulosDaEpoca, MAX_TITULO } from "../web/src/glossario/cenarios.js";
 import { createCenarios, lerCenarios, limparTitulo, noticiasDe, pedidoDosCenarios } from "../server/cenarios.js";
-import { createAgenda } from "../server/agenda.js";
+import { createAgenda, diasComJogos } from "../server/agenda.js";
 
 const NATAL = Date.parse("2026-12-23T20:30Z");
 const V = (s) => s.split("");
@@ -200,4 +200,33 @@ test("agenda: jogos por realizar da ESPN, de Portugal e das transmissões, sem r
   // começou: sai da lista
   ag.ver(m({ state: "in" }), LP, t0 + 5 * h);
   assert.ok(!ag.lista(t0 + 5.1 * h).some((j) => j.id === "ag:700"));
+});
+
+test("agenda: a semana da ESPN pede-se dia a dia, só os dias com jogos (os intervalos de datas são recusados)", async () => {
+  const t0 = Date.parse("2026-12-22T12:00Z");
+  const ev = (id, date, h, a) => ({ id, date, status: { type: { state: "pre", completed: false } }, competitions: [{ competitors: [{ homeAway: "home", team: { displayName: h } }, { homeAway: "away", team: { displayName: a } }] }] });
+  const pedidos = [];
+  const ag = createAgenda({
+    ligas: [{ nome: "Liga Portugal", espn: "soccer/por.1", bandeira: "pt" }],
+    buscar: async (url) => {
+      pedidos.push(url.split("scoreboard")[1]);
+      if (/dates=\d+-\d+/.test(url)) throw new Error("a ESPN respondeu 400");
+      if (/dates=20261227/.test(url)) return { events: [ev("9", "2026-12-27T20:30Z", "Benfica", "Famalicão")] };
+      return { leagues: [{ calendar: ["2026-12-20T08:00Z", "2026-12-27T08:00Z", "2027-01-10T08:00Z"] }], events: [ev("8", "2026-12-22T20:45Z", "Sporting", "Estoril")] };
+    },
+  });
+  await ag.lerSemana(t0);
+  assert.deepEqual(pedidos, ["", "?dates=20261227"]);
+  assert.deepEqual(ag.lista(t0).map((j) => j.h), ["Sporting", "Benfica"]);
+  assert.deepEqual(ag.estado().falhadas, {});
+  // as taças trazem as fases, com o primeiro e o último dia
+  const taca = { leagues: [{ calendar: [{ entries: [{ startDate: "2026-12-23T08:00Z", endDate: "2026-12-24T07:59Z" }, { startDate: "2027-02-01T08:00Z", endDate: "2027-02-09T08:00Z" }] }] }] };
+  assert.deepEqual(diasComJogos(taca, "20261222", "20261229"), ["20261223", "20261224"]);
+  assert.deepEqual(diasComJogos({}, "20261222", "20261229"), []);
+});
+
+test("títulos da IA: uma citação antes do jogo é inventada e não entra", () => {
+  assert.equal(limparTitulo("Furacões rugem: «O gelo é o nosso palco»"), null);
+  assert.equal(limparTitulo("Benfica veste o fato de «Pai Natal»"), null);
+  assert.equal(limparTitulo("Prenda no sapatinho: Benfica vence Famalicão"), "Prenda no sapatinho: Benfica vence Famalicão");
 });

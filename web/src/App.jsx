@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { PT_CSS } from "./Portugal.jsx";
-import Distritais, { DIST_CSS, daBase } from "./Distritais.jsx";
+import Distritais, { DIST_CSS, daBase, ehDistrital, naEscolha, lerEscolha, guardarEscolha, AO_VIVO as emDiretoPt } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
 const Glossario = lazy(() => import("./Glossario.jsx"));
 import { Sun, Moon, Pause, Play, Copy, Share2, ExternalLink, Search, Check, CheckCheck, SlidersHorizontal, Star, ArrowRight, ArrowDown, ChevronLeft, ChevronRight, Maximize2, Minimize2, X as Fechar } from "lucide-react";
@@ -37,6 +37,9 @@ const CATS = [
   { id: "portugueses", pt: "Portugueses pelo mundo", en: "Portuguese abroad", es: "Portugueses por el mundo", fr: "Portugais à l'étranger", it: "Portoghesi nel mondo", de: "Portugiesen im Ausland", semBarra: true },
 ];
 const CAT = Object.fromEntries(CATS.map((c) => [c.id, c]));
+// nos «Jogos a decorrer»: a Liga 3, o Campeonato de Portugal e só depois o dos Açores e as distritais
+const ordemNacional = (j) => (j.org !== "fpf" ? 3 : /liga 3/i.test(j.compNome || "") ? 0 : /campeonato de portugal/i.test(j.compNome || "") ? 1 : 2);
+const MAX_BASE = 30; // jogos da Liga 3 para baixo, no máximo, nos «Jogos a decorrer»
 const FERRAMENTAS = new Set(["preparar", "sinonimos", "glossario"]);
 
 /* ───────── Colunas dos Destaques (proveniência da notícia) ───────── */
@@ -373,8 +376,8 @@ function ago(ts, now) {
 const agoText = (ts, now, ui) => { const a = ago(ts, now); return a ? ui.agoWord(`${a[0]} ${a[1]}`) : ui.now; };
 // um jogo sem atualizações há mais de 150 minutos deixa de contar como em curso
 const isLive = (sc, ts, now) => !sc.ft && now - ts < 150 * 60000;
-// jogo das distritais (de qualquer modalidade), do Campeonato de Portugal ou da Liga 3: vai para a secção Distritais,
-// não para o Feed
+// jogo das distritais (de qualquer modalidade), do Campeonato de Portugal ou da Liga 3: nos «Jogos a decorrer», estes jogos
+// vêm do que o servidor diz estar a decorrer (/api/pt/aovivo), e não dos acontecimentos
 const daBaseItem = (it) => !!it.pt && daBase({ org: it.pt.org, nivel: it.pt.nivel, compNome: it.score?.comp, mod: it.mod || "futebol" });
 const COUNTRIES = {
   pt: ["Portugal", "Portugal"], gb: ["Reino Unido", "United Kingdom"], "gb-eng": ["Inglaterra", "England"], es: ["Espanha", "Spain"],
@@ -971,6 +974,12 @@ const CSS = `
 .apito .tabs{display:flex;flex-wrap:nowrap;align-items:center;gap:0 2px;margin:0 -8px;padding:0 8px 2px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .apito .tabs>.tab:first-child{margin-left:auto}
 .apito .tabs>.tab:last-child{margin-right:auto}
+/* no computador a barra usa a largura toda da janela e, se os contadores não couberem, passa a duas linhas: nunca corta um separador */
+@media(min-width:700px){
+  .apito .tabs{flex-wrap:wrap;justify-content:center;overflow-x:visible;margin:0 min(-8px,calc(50% - 50vw + 12px))}
+  .apito .tabs>.tab:first-child{margin-left:0}
+  .apito .tabs>.tab:last-child{margin-right:0}
+}
 .apito .tabs::-webkit-scrollbar{height:4px}
 .apito .tabs::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
 @media(max-width:699px){
@@ -986,6 +995,7 @@ const CSS = `
 .apito .tab:hover{color:var(--ink)}
 .apito .tab[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--tabc,var(--ink));font-weight:600}
 .apito .count{font-size:10px;font-weight:700;background:var(--accent);color:#1B1B1B;border-radius:999px;padding:0 5px;line-height:16px;min-width:16px;text-align:center}
+@media(min-width:700px) and (max-width:1600px){.apito .tabs{gap:0 1px} .apito .tabs .tab{padding-left:4.5px;padding-right:4.5px;gap:4px} .apito .tabs .count{padding:0 4px}}
 .apito .textbtn.off{opacity:.45;cursor:not-allowed}
 .apito .notice{font-size:13px;color:var(--muted);padding:14px 0 0}
 .apito .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:40px;padding:10px 0 64px}
@@ -2084,25 +2094,29 @@ export default function App() {
     return [...map.values()].sort((a, b) => (isLive(b.score, b.upd || b.ts, now) - isLive(a.score, a.upd || a.ts, now)) || (b.upd || b.ts) - (a.upd || a.ts));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, enabled, ligasOn, query, now]);
-  // os jogos de Portugal (nacionais e distritais) que o servidor diz estarem a decorrer: em Preparar jogo, um destes
-  // jogos só conta como em direto assim (o último acontecimento sem «final» não chega: há jogos que acabam sem ele, adiados…)
-  const [ptVivos, setPtVivos] = useState(null);
+  // os jogos de Portugal (dos nacionais às distritais) que o servidor diz estarem a decorrer. Em Preparar jogo, um destes
+  // jogos só conta como em direto assim (o último acontecimento sem «final» não chega: há jogos que acabam sem ele,
+  // adiados…); na Ronda, os da Liga 3, do Campeonato de Portugal e das distritais entram daqui nos «Jogos a decorrer»
+  const [ptJogos, setPtJogos] = useState(null); // id → jogo
+  const precisaPt = section === "preparar" || section === "destaque";
   useEffect(() => {
-    if (section !== "preparar") return undefined;
+    if (!precisaPt) return undefined;
     let stop = false;
-    const aDecorrer = (j) => j.estado === "direto" || j.estado === "intervalo";
-    const ler = () => fetch(`${API}/api/pt/aovivo`).then((r) => r.json())
-      .then((l) => { if (!stop && Array.isArray(l)) setPtVivos(new Set(l.filter(aDecorrer).map((j) => j.id))); }).catch(() => {});
+    const ler = () => fetch(`${API}/api/pt/aovivo?vivos=1`).then((r) => r.json())
+      .then((l) => { if (!stop && Array.isArray(l)) setPtJogos(new Map(l.filter(emDiretoPt).map((j) => [j.id, { ...j, lidoEm: Date.now() }]))); }).catch(() => {});
     ler();
     const t = setInterval(ler, 60000);
     const mudou = (e) => {
       const j = e.detail;
       if (!j?.id) return;
-      setPtVivos((v) => { const n = new Set(v || []); if (aDecorrer(j)) n.add(j.id); else n.delete(j.id); return n; });
+      setPtJogos((v) => { const n = new Map(v || []); if (emDiretoPt(j)) n.set(j.id, { ...j, lidoEm: Date.now() }); else n.delete(j.id); return n; });
     };
     window.addEventListener("pt-jogo", mudou);
     return () => { stop = true; clearInterval(t); window.removeEventListener("pt-jogo", mudou); };
-  }, [section]);
+  }, [precisaPt]);
+  // a associação e a competição escolhidas na secção Distritais (valem também para os jogos das distritais na Ronda)
+  const [distEscolha, setDistEscolha] = useState(lerEscolha);
+  const escolherDist = useCallback((e) => { setDistEscolha(e); guardarEscolha(e); }, []);
   // Preparar jogo: os jogos por realizar nos próximos dias (/api/glossario/jogos), relidos de cinco em cinco minutos
   const [agenda, setAgenda] = useState([]);
   useEffect(() => {
@@ -2128,14 +2142,14 @@ export default function App() {
     const nomes = (mod, pais) => ({ mod, modNome: modName(mod, "pt"), pais: pais || null, paisNome: pais ? countryName(pais, "pt") : null });
     const comResultado = [...map.entries()].map(([k, it]) => ({
       id: k, h: it.score.h, a: it.score.a, hs: it.score.hs, as: it.score.as, comp: leagueName(it.liga) || it.score.comp, ...nomes(it.mod || "futebol", topicOf(it)),
-      vivo: it.pt?.jogo ? !!ptVivos?.has(it.pt.jogo) : isLive(it.score, it.upd || it.ts, now), ft: !!it.score.ft, ts: it.upd || it.ts,
+      vivo: it.pt?.jogo ? !!ptJogos?.has(it.pt.jogo) : isLive(it.score, it.upd || it.ts, now), ft: !!it.score.ft, ts: it.upd || it.ts,
     })).filter((j) => j.vivo || (j.ft && now - j.ts < 18 * 3600e3)).sort((a, b) => b.ts - a.ts).slice(0, 300);
     const jaComecaram = new Set(comResultado.map((j) => `${j.h}|${j.a}|${j.mod}`));
     const porJogar = agenda.filter((j) => (j.semHora || j.inicio > now - 15 * 60000) && !jaComecaram.has(`${j.h}|${j.a}|${j.mod}`))
       .map((j) => ({ ...j, hs: null, as: null, vivo: false, ft: false, ts: j.inicio, ...nomes(j.mod || "futebol", j.pais) }));
     return [...comResultado, ...porJogar];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, section, minutoPreparar, ptVivos, agenda]);
+  }, [items, section, minutoPreparar, ptJogos, agenda]);
   const abrirGlossario = useCallback(() => { setSection("glossario"); window.scrollTo({ top: 0, behavior: "smooth" }); }, []);
 
   // todos os jogos, sem o filtro de ligas, de fontes ou de pesquisa: servem para ligar cada vídeo ao seu jogo,
@@ -2151,9 +2165,23 @@ export default function App() {
     return [...map.values()];
   }, [items]);
 
-  // jogos a decorrer, para a página inicial (o quadro completo continua na secção Resultados)
-  // (sem os das distritais, do Campeonato de Portugal e da Liga 3, que estão na secção Distritais)
-  const aoVivo = useMemo(() => games.filter((it) => isLive(it.score, it.upd || it.ts, now) && !daBaseItem(it)), [games, now]);
+  // os jogos da Liga 3, dos Campeonatos de Portugal e dos Açores e das distritais que estão a decorrer, na forma dos outros
+  // jogos: primeiro os nacionais, depois as distritais (só as da associação e da competição escolhidas nas Distritais)
+  const jogosBase = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const logo = (u) => (u && u.startsWith("/") ? API + u : u || null);
+    return [...(ptJogos?.values() || [])].filter((j) => daBase(j) && (!ehDistrital(j) || naEscolha(j, distEscolha)))
+      .filter((j) => !q || `${j.compNome} ${j.orgNome || ""} ${j.casa} ${j.fora}`.toLowerCase().includes(q))
+      .sort((a, b) => ehDistrital(a) - ehDistrital(b) || ordemNacional(a) - ordemNacional(b) || String(a.org).localeCompare(String(b.org)) || String(a.compNome).localeCompare(String(b.compNome), "pt") || (a.inicio || 0) - (b.inicio || 0))
+      .map((j) => ({
+        id: `pt:${j.id}`, base: true, distrital: ehDistrital(j), ts: j.inicio || j.lidoEm, upd: j.lidoEm, paisTema: "pt", mod: j.mod,
+        equipas: [{ nome: j.casa, logo: logo(j.logoCasa) }, { nome: j.fora, logo: logo(j.logoFora) }],
+        // o nome da prova com o da associação, quando ainda não o tem («1.ª Divisão» → «AF Beja · 1.ª Divisão»)
+        score: { comp: ehDistrital(j) && j.orgNome && !/\bA\.? ?F\b/i.test(j.compNome || "") ? `${j.orgNome} · ${j.compNome}` : j.compNome, h: j.casa, a: j.fora, hs: j.hs, as: j.as, min: j.min?.texto || null, ht: j.estado === "intervalo", ft: false },
+      }));
+  }, [ptJogos, distEscolha, query]);
+  // jogos a decorrer, para a página inicial
+  const aoVivo = useMemo(() => [...games.filter((it) => isLive(it.score, it.upd || it.ts, now) && !daBaseItem(it)), ...jogosBase], [games, now, jogosBase]);
   // próximas transmissões na televisão portuguesa, quando não há jogos a decorrer
   const proximasTv = useMemo(() => zapping.filter((z) => z.inicio > now - 15 * 60000).slice(0, 10), [zapping, now]);
 
@@ -2255,25 +2283,27 @@ export default function App() {
     // no Feed só entram jogos de agora: os vídeos de jogos que já acabaram ficam 3 horas e depois saem
     // (o feed guarda vídeos durante dias, e apareciam jogos do Brasileirão de há dois dias)
     const RECENTE = 3 * 3600e3;
-    // os jogos a decorrer e os que acabaram nas últimas 3 horas (os resultados do momento); os das distritais, do
-    // Campeonato de Portugal e da Liga 3 ficam na secção Distritais
+    // os jogos a decorrer e os que acabaram nas últimas 3 horas (os resultados do momento); da Liga 3, do Campeonato de
+    // Portugal e das distritais, só os que estão a decorrer (jogosBase)
     for (const g of games) {
       if (daBaseItem(g)) continue;
       if (isLive(g.score, g.upd || g.ts, t)) grupos.set(chaveJogo(g), { key: chaveJogo(g), jogo: g, live: true, vids: [], ult: g.upd || g.ts });
       else if (g.score.ft && t - (g.upd || g.ts) < RECENTE) grupos.set(chaveJogo(g), { key: chaveJogo(g), jogo: g, live: false, vids: [], ult: g.upd || g.ts });
     }
+    jogosBase.forEach((g, i) => { const k = `b:${g.id}`; g.chave = k; grupos.set(k, { key: k, jogo: g, live: true, base: i + 1, vids: [], ult: g.upd }); });
+    const candidatos = [...jogosTodos.filter((g) => !daBaseItem(g)), ...jogosBase];
     for (const v of videosVis) {
       const h = v.teams?.home || v.home_team, a = v.teams?.away || v.away_team;
       const velho = t - v.created_time > RECENTE;
       if (!h || !a) { if (!velho) semJogo.push(v); continue; }
       // o jogo com o par de equipas mais parecido (a decorrer primeiro, depois o mais próximo na hora)
       let jogo = null, nota = 0;
-      for (const g of jogosTodos) {
-        if (Math.abs((g.upd || g.ts) - v.created_time) > 5 * 3600e3 || daBaseItem(g)) continue;
+      for (const g of candidatos) {
+        if (Math.abs((g.upd || g.ts) - v.created_time) > 5 * 3600e3) continue;
         const n = parNota(g.score.h, g.score.a, h, a) + (isLive(g.score, g.upd || g.ts, t) ? 0.5 : 0);
         if (n > 0.5 && n > nota) { nota = n; jogo = g; }
       }
-      const key = jogo ? chaveJogo(jogo) : `t:${eqTok(h).join(" ")}|${eqTok(a).join(" ")}`;
+      const key = jogo ? jogo.chave || chaveJogo(jogo) : `t:${eqTok(h).join(" ")}|${eqTok(a).join(" ")}`;
       if (velho && !(grupos.get(key)?.live)) continue; // vídeo antigo de um jogo que não está a decorrer
       if (!grupos.has(key)) grupos.set(key, { key, jogo: jogo || null, live: !!jogo && isLive(jogo.score, jogo.upd || jogo.ts, t), vids: [], ult: 0, h, a, comp: v.competition, equipas: v.equipas });
       const gr = grupos.get(key);
@@ -2282,11 +2312,12 @@ export default function App() {
     }
     // ordem estável: os jogos a decorrer pela hora a que começaram (não saltam de lugar quando sai um vídeo),
     // depois os que já acabaram e têm vídeos, do vídeo mais recente para o mais antigo
-    const lista = [...grupos.values()].sort((x, y) => (y.live - x.live)
+    // (os da Liga 3, do Campeonato de Portugal e das distritais vêm depois dos outros jogos a decorrer)
+    const lista = [...grupos.values()].sort((x, y) => (y.live - x.live) || (x.base || 0) - (y.base || 0)
       || (x.live ? (x.jogo?.ts || 0) - (y.jogo?.ts || 0) || String(x.key).localeCompare(String(y.key)) : y.ult - x.ult));
     return { lista, semJogo };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [games, jogosTodos, videosVis, dezSeg]);
+  }, [games, jogosTodos, jogosBase, videosVis, dezSeg]);
   const capasOrd = useMemo(() => [...capas].sort((a, b) => {
     const ia = ORDEM_CAPAS.indexOf(a.pais), ib = ORDEM_CAPAS.indexOf(b.pais);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || String(a.nome).localeCompare(String(b.nome), "pt");
@@ -2618,10 +2649,13 @@ export default function App() {
                       : jogoSel ? blocos.lista.find((b) => b.key === jogoSel) || null : null;
                     const sel = doSel?.vids.length ? doSel.key : null;
                     const grelha = sel ? doSel.vids : [];
+                    // num domingo à tarde há centenas de jogos das distritais: aqui ficam os primeiros, os outros vêm-se na secção
+                    const faixa = blocos.lista.filter((b) => !(b.base > MAX_BASE && b.key !== sel && !b.vids.length));
+                    const escondidos = blocos.lista.length - faixa.length;
                     return (
                       <>
                         <ul className="livelist jvstrip">
-                          {blocos.lista.map((b) => {
+                          {faixa.map((b) => {
                             const it = b.jogo;
                             const sc = it?.score;
                             // jogo sem resultados em direto ligados: o resultado do vídeo mais recente e o canal pela grelha do Zapping
@@ -2650,6 +2684,14 @@ export default function App() {
                               </li>
                             );
                           })}
+                          {escondidos > 0 && (
+                            <li>
+                              <button className="lcard jvall" onClick={() => { setSection("distritais"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                                <span className="lcomp">Distritais</span>
+                                <span className="lrow"><span className="lteam">Ver mais {escondidos} {escondidos === 1 ? "jogo" : "jogos"} em direto</span></span>
+                              </button>
+                            </li>
+                          )}
                           {blocos.semJogo.length > 0 && (
                             <li>
                               <button className="lcard done jvall" aria-pressed={sel === OUTROS} onClick={() => { setJogoSel(sel === OUTROS ? null : OUTROS); setNGrelha(12); }}>
@@ -2858,7 +2900,7 @@ export default function App() {
                 );
               })()
             ) : section === "distritais" ? (
-              <Distritais API={API} now={now} query={query} />
+              <Distritais API={API} now={now} query={query} escolha={distEscolha} setEscolha={escolherDist} />
             ) : FERRAMENTAS.has(section) ? (
               <Suspense fallback={<p className="empty">A abrir…</p>}><Glossario API={API} query={query} modo={section} jogos={jogosPreparar} abrirGlossario={abrirGlossario} /></Suspense>
             ) : section === "efemerides" ? (

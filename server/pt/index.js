@@ -179,7 +179,7 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
     const vivo = j.estado === "direto" || (j.estado === "agendado" && j.inicio && !j.semHora && agora > j.inicio && agora < j.inicio + DURACAO[comp?.mod || "futebol"] && !j.oficial);
     const m = j.estado === "direto" ? (j.relogioExterno && agora - j.relogioExterno.ts < 5 * 60e3 ? { ...j.relogioExterno.m, fonte: "explicito" } : minutoEm(j, agora, comp?.mod)) : null;
     return {
-      id: j.id, comp: j.comp, compNome: comp?.nome, org: comp?.org, mod: comp?.mod, nivel: comp?.nivel, serie: j.serie, serieNome: serie?.nome || null, jornada: j.jornada,
+      id: j.id, comp: j.comp, compNome: comp?.nome, org: comp?.org, orgNome: ORG[comp?.org]?.nome || null, mod: comp?.mod, nivel: comp?.nivel, serie: j.serie, serieNome: serie?.nome || null, jornada: j.jornada,
       casa: j.casa, fora: j.fora, logoCasa: j.logoCasa || logoDe(j.casa, comp?.org) || null, logoFora: j.logoFora || logoDe(j.fora, comp?.org) || null, inicio: j.inicio, semHora: !!j.semHora, local: j.local || null,
       estado: j.estado, hs: j.hs, as: j.as, oficial: !!j.oficial, origem: j.origem, via: j.via || null, viaUrl: j.viaUrl || null,
       min: m ? { texto: textoMinuto(m), fonte: m.fonte, confianca: m.confianca } : null,
@@ -971,6 +971,12 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
         },
       });
     });
+    // só os nomes das competições de uma associação (para escolher de que prova se querem ver os resultados)
+    app.get("/api/pt/provas", (req, res) => {
+      const org = String(req.query.org || "");
+      const lista = Object.values(st.comps).filter((c) => c.org === org && visivel(c) && temJogos(c)).map((c) => ({ ...resumoComp(c) })).sort((a, b) => a.ordem - b.ordem);
+      res.json(lista.map((c) => ({ id: c.id, nome: c.nome, mod: c.mod })));
+    });
     app.get("/api/pt/competicao/:id", (req, res) => {
       const comp = st.comps[req.params.id];
       if (!comp) return res.status(404).json({ erro: "competição desconhecida" });
@@ -1020,11 +1026,12 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
       }
       res.json(out);
     });
+    // os jogos de hoje; com ?vivos=1, só os que estão a decorrer
     app.get("/api/pt/aovivo", (req, res) => {
       const agora = Date.now();
       const hoje = diaLisboa(agora);
       const lista = jogosPerto(agora, 14).filter((j) => (["direto", "intervalo"].includes(j.estado) || diaLisboa(j.inicio) === hoje) && st.comps[j.comp] && visivel(st.comps[j.comp]))
-        .filter((j) => !req.query.org || st.comps[j.comp]?.org === req.query.org)
+        .filter((j) => (!req.query.org || st.comps[j.comp]?.org === req.query.org) && (!req.query.vivos || ["direto", "intervalo"].includes(j.estado)))
         .sort((a, b) => (a.inicio || 0) - (b.inicio || 0)).map((j) => compacto(j, agora));
       res.json(lista);
     });
@@ -1065,6 +1072,7 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
     // «Distritais»: posts recentes por associação, e as imagens (que o Instagram não deixa abrir noutros sites)
     // com as notícias e os comunicados de cada associação e a imprensa sobre ela (server/sources/oficiais.js)
     app.get("/api/distritais", (req, res) => res.json({ ...distritais.feed({ org: req.query.org || null, limite: Math.min(Number(req.query.limite) || 40, 120) }), noticias: noticiasDistritais(req.query.org || null) }));
+    let testeIg = 0; // a hora do último teste do Instagram
     // retransmissor de casa: pede perfis de clubes para ler e devolve os posts (chave PT_TOKEN)
     app.get("/api/distritais/teste-instagram", async (req, res) => {
       if (Date.now() - testeIg < 15e3) return res.status(429).json({ erro: "espera 15 segundos entre testes" });

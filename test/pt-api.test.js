@@ -71,6 +71,11 @@ test("API: competições, jornada da semana com tabela, jogos de hoje, evidênci
   const r = chamar("post", "/api/pt/evidencia", { auth: "Bearer segredo", body: { itens: [{ id: "relay:1", tipo: "story", conta: j.igCasa || "udpolvoreira", ts: agora - 5 * 60000, texto: "GOLO ⚽ 1-0 aos 4'" }] } }).json;
   assert.equal(r.resultados[0].decisao, "novo");
   const vivo = chamar("get", "/api/pt/aovivo").json.find((x) => x.id === j.id);
+  assert.equal(vivo.orgNome, "AF Braga");
+  // só os que estão a decorrer, e as provas de uma associação (para escolher na secção Distritais)
+  assert.ok(chamar("get", "/api/pt/aovivo?vivos=1").json.every((x) => ["direto", "intervalo"].includes(x.estado)));
+  assert.deepEqual(chamar("get", "/api/pt/provas?org=af-braga").json, [{ id: "fpf-api", nome: "Pro-Nacional", mod: "futebol" }]);
+  assert.deepEqual(chamar("get", "/api/pt/provas?org=af-porto").json, []);
   assert.equal(vivo.hs, 1);
   assert.equal(vivo.estado, "direto");
   assert.equal(vivo.golos[0].min, 4);

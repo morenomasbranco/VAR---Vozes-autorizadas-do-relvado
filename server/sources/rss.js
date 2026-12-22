@@ -162,7 +162,8 @@ export async function readFeed(url, cache = {}, opcoes = {}) {
 }
 
 // estado de cada fonte, para o /api/fontes e para o painel de definições do site
-export function startRss(sources, onPost, log, estado = new Map()) {
+// «fora» recebe os títulos dos jornais generalistas que não são de desporto (server/atualidade.js)
+export function startRss(sources, onPost, log, estado = new Map(), fora = () => {}) {
   for (const s of sources) {
     estado.set(s.id, { via: null, feed: null, ok: null, itens: 0, erro: null, at: null, ms: null });
     run(s);
@@ -241,15 +242,16 @@ export function startRss(sources, onPost, log, estado = new Map()) {
               const cats = `/${(it.categories || []).map((c) => (typeof c === "string" ? c : c?._ || c?.term || "")).join("/")}/`
                 .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "-");
               const secDesporto = SEC_DESPORTO.test(link) || SEC_DESPORTO.test(cats);
+              const naoEntra = () => fora({ titulo: title, fonte: s.nome, ts, url: link || null, lang: s.lang });
               // o endereço ou a categoria dizem que é desporto: entra sem mais perguntas
               if (!secDesporto) {
                 // o endereço aponta para outra secção do jornal: não entra
-                if (SEC_OUTRA.test(link) || SEC_OUTRA.test(cats)) continue;
+                if (SEC_OUTRA.test(link) || SEC_OUTRA.test(cats)) { naoEntra(); continue; }
                 // o feed tem categorias e nenhuma é de desporto (nem um clube, nem uma modalidade): num jornal
                 // generalista com categorias fiáveis (Observador), é uma notícia de outra secção
-                if (s.categoriasFiaveis && cats.length > 2 && !DESPORTO.test(cats.replace(/[/-]/g, " "))) continue;
+                if (s.categoriasFiaveis && cats.length > 2 && !DESPORTO.test(cats.replace(/[/-]/g, " "))) { naoEntra(); continue; }
                 // sem secção reconhecida, exige-se vocabulário inequívoco de desporto no texto
-                if (!DESPORTO.test(`${title} ${it.contentSnippet || ""}`)) continue;
+                if (!DESPORTO.test(`${title} ${it.contentSnippet || ""}`)) { naoEntra(); continue; }
               }
             }
             // filtro próprio da fonte (por exemplo, só as notícias de outras modalidades de um jornal regional)
