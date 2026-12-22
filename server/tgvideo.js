@@ -4,20 +4,19 @@
 // começa logo, dá para andar para a frente e para trás, e nunca fica inteiro na memória.
 // Cada pedido ao Telegram leva 2 a 8 segundos a dar o primeiro byte, e o leitor pede o início do ficheiro e depois o
 // fim (onde costuma estar o índice, o «moov»): sem mais nada, o vídeo ficava muito tempo a carregar. Por isso:
-// - os pedaços já descarregados ficam guardados em memória (até TG_CACHE_MB), e servem os pedidos seguintes na hora;
+// - os pedaços já descarregados ficam guardados em memória (na reserva comum: memoria.js), e servem os pedidos seguintes na hora;
 // - quando um vídeo entra no Feed, o início e o fim do ficheiro são descarregados logo (aquecer), antes de alguém
 //   carregar no play;
 // - quando o leitor desiste de um pedido (para pedir o fim do ficheiro, ou porque se fechou o vídeo), o servidor
 //   pára de descarregar, em vez de continuar e de atrasar o pedido seguinte.
 import bigInt from "big-integer";
+import { reserva } from "./memoria.js";
 
 const PEDACO = 512 * 1024; // o Telegram dá o ficheiro em pedaços de até 1 MB, alinhados; 512 KB serve bem o leitor
 const MAX_RESPOSTA = 8 * 1024 * 1024; // cada resposta leva no máximo 8 MB (o leitor pede o resto a seguir)
-const CACHE_MAX = (Number(process.env.TG_CACHE_MB) || 64) * 1024 * 1024;
 const PONTAS = 2; // pedaços do início e do fim que se descarregam antes do play (1 MB de cada lado)
 const documentos = new Map(); // «canal/id» → { media, doc, ts }
-const cache = new Map(); // «canal/id:posição» → Buffer (do mais antigo para o mais recente)
-let cacheBytes = 0;
+const cache = reserva("telegram"); // «canal/id:posição» → Buffer
 
 async function documento(client, canal, id) {
   const k = `${canal}/${id}`;
@@ -35,17 +34,6 @@ async function documento(client, canal, id) {
 function guardar(chave, parte) {
   if (cache.has(chave)) return;
   cache.set(chave, parte);
-  cacheBytes += parte.length;
-  while (cacheBytes > CACHE_MAX && cache.size) {
-    const [k, b] = cache.entries().next().value;
-    cache.delete(k);
-    cacheBytes -= b.length;
-  }
-}
-function lerCache(chave) {
-  const b = cache.get(chave);
-  if (b) { cache.delete(chave); cache.set(chave, b); } // usado agora: passa para o fim da fila
-  return b;
 }
 
 // os pedaços do ficheiro de «inicio» (múltiplo de PEDACO) até «fim»: os guardados saem logo, os que faltam vêm do
@@ -54,7 +42,7 @@ async function* pedacos(client, d, k, inicio, fim) {
   const tamanho = Number(d.doc.size);
   let pos = inicio;
   while (pos <= fim) {
-    const c = lerCache(`${k}:${pos}`);
+    const c = cache.get(`${k}:${pos}`);
     if (c) { yield c; pos += c.length; continue; }
     let n = 0;
     for (let p = pos; p <= fim && !cache.has(`${k}:${p}`); p += PEDACO) n++;
@@ -143,4 +131,4 @@ export function aquecerVideoTelegram(client, canal, id, { log = () => {} } = {})
   })();
 }
 
-export const _tgTeste = { limpar: () => { cache.clear(); cacheBytes = 0; documentos.clear(); }, emCache: (k) => [...cache.keys()].filter((x) => x.startsWith(`${k}:`)) };
+export const _tgTeste = { limpar: () => { cache.clear(); documentos.clear(); }, emCache: (k) => [...cache.keys()].filter((x) => x.startsWith(`${k}:`)) };

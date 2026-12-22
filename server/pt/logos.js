@@ -3,10 +3,11 @@
 // (pt/clubes.json, com o Facebook de cada um); a imagem fica guardada e passa pelo servidor (/api/distritais/logo),
 // porque os endereços do Facebook expiram. Clubes sem página ou com a silhueta por omissão ficam sem logótipo.
 
+import { reserva } from "../memoria.js";
+
 const GUARDA_MS = 7 * 24 * 3600e3;
 const SEM_LOGO_MS = 24 * 3600e3;
 const ERRO_MS = 30 * 60e3;
-const MAX = 800;
 
 // o identificador da página a partir do endereço: «/onze.esperancas/», «profile.php?id=123», «/p/Nome-123/», «/people/Nome/123/»
 export function paginaDoFacebook(url) {
@@ -26,7 +27,7 @@ export function paginaDoFacebook(url) {
 }
 
 export function createLogos({ clubes, pedir = fetch, agora = () => Date.now(), base = "https://graph.facebook.com/v23.0" } = {}) {
-  const guardados = new Map(); // página → { ts, img: { tipo, buf } | null }
+  const guardados = reserva("logotipos"); // página → { ts, img: { tipo, buf } | null }
   const emCurso = new Map();
   const estado = { pedidos: 0, ok: 0, semLogo: 0, erros: 0, ultimoErro: null };
   const chaveApp = () => (process.env.FB_APP_ID && process.env.FB_APP_SECRET ? `${process.env.FB_APP_ID}|${process.env.FB_APP_SECRET}` : null);
@@ -80,7 +81,6 @@ export function createLogos({ clubes, pedir = fetch, agora = () => Date.now(), b
   }
 
   function guardar(pag, img, erro = false) {
-    if (guardados.size >= MAX) guardados.delete(guardados.keys().next().value);
     guardados.set(pag, { ts: agora(), img, erro });
   }
 

@@ -12,6 +12,7 @@
 // Tudo fica em data/pt-distritais.json; cada post novo segue para o site no mesmo instante (evento «distrital»).
 import fs from "node:fs";
 import { sleep } from "../util.js";
+import { reserva } from "../memoria.js";
 import { ASSOCIACOES } from "./catalogo.js";
 import { buscar } from "../ponte.js";
 import { aoLigarRetransmissor, retransmissorLigado } from "../retransmissor.js";
@@ -289,7 +290,7 @@ export function createDistritais({ clubes, broadcast = () => {}, cookie = null, 
   }
 
   // as imagens passam pelo servidor (o Instagram não as deixa abrir noutros sites); cache pequena em memória
-  const imagens = new Map();
+  const imagens = reserva("instagram");
   async function imagem(url) {
     if (!CDN.test(url || "")) return null;
     if (imagens.has(url)) return imagens.get(url);
@@ -299,7 +300,6 @@ export function createDistritais({ clubes, broadcast = () => {}, cookie = null, 
     if (buf.length > 600e3) return null;
     const img = { tipo: res.headers.get("content-type") || "image/jpeg", buf };
     imagens.set(url, img);
-    if (imagens.size > 400) imagens.delete(imagens.keys().next().value);
     return img;
   }
 

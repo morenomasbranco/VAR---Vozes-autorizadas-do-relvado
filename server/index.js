@@ -7,6 +7,7 @@ import { createEnricher, fallback, RULES, NAO_FUTEBOL, MODALIDADES, modalidadeDe
 import { startRss, eDesporto } from "./sources/rss.js";
 import { startTelegram, clienteTelegram } from "./sources/telegram.js";
 import { enviarVideoTelegram, aquecerVideoTelegram } from "./tgvideo.js";
+import { apanharFalhas, vigiar } from "./memoria.js";
 import { startBluesky } from "./sources/bluesky.js";
 import { startResults } from "./sources/results.js";
 import { startEspn } from "./sources/espn.js";
@@ -334,6 +335,8 @@ const oficiais = createOficiais({ log, broadcast: (e, d) => broadcast(e, d), con
 // tempo real pelos stories dos clubes (server/pt/)
 const portugal = createPortugal({ log, broadcast: (e, d) => broadcast(e, d), ligas: LIGAS, noticiasDistritais: (org) => oficiais.daAssociacao(org) });
 
+apanharFalhas(log); // um erro perdido fica registado, em vez de deitar o site abaixo
+vigiar();
 const app = express();
 const ORIGINS = (process.env.ALLOWED_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean);
 app.use((req, res, next) => {

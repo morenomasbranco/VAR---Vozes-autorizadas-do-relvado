@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import v8 from "node:v8";
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const norm = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 export const slug = (s) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -76,16 +74,4 @@ export function entidades(t) {
       .replace(/&([A-Za-z]+\d?);/g, (m, n) => ENTIDADES[n] ?? m);
   }
   return s;
-}
-
-// a memória do processo, em MB, para o diagnóstico: a de agora, o máximo desde o arranque e os limites (o do Node e o do
-// contentor). Serve para saber se um arranque sem publicação foi por falta de memória
-const MB = (b) => Math.round(b / 1048576);
-export function memoria() {
-  const m = process.memoryUsage();
-  let contentor = null;
-  for (const f of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {
-    try { const n = Number(fs.readFileSync(f, "utf8")); if (n > 0 && n < 2 ** 50) { contentor = MB(n); break; } } catch { /* não existe neste sistema */ }
-  }
-  return { usada: MB(m.rss), maximo: MB(process.resourceUsage().maxRSS * 1024), heap: MB(m.heapUsed), limiteHeap: MB(v8.getHeapStatistics().heap_size_limit), contentor };
 }
