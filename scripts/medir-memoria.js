@@ -11,23 +11,29 @@ const MB = 1048576;
 const linha = (...x) => process.stdout.write(`${x.join(" ")}\n`);
 
 if (process.argv[2] === "--analisar") analisar(process.argv[3]);
+else if (process.argv[2] === "--comparar") comparar(process.argv[3], process.argv[4]);
 else await medir();
 
 async function medir() {
   console.log = () => {}; // o registo do servidor não interessa aqui
   const minutos = Number(process.env.MINUTOS) || 6;
   await import(pathToFileURL(path.resolve(process.argv[2] || ".", "server/index.js")));
+  const guardadas = await import(pathToFileURL(path.resolve(process.argv[2] || ".", "server/store.js"))).then((m) => m.count, () => () => "?");
   const t0 = Date.now();
+  const cada = minutos > 15 ? 120e3 : 30e3;
+  const foto = (n) => v8.writeHeapSnapshot(path.join(process.env.RUNNER_TEMP || "/tmp", `var-${n}.heapsnapshot`));
+  const outro = (...args) => { const x = spawnSync(process.execPath, ["--max-old-space-size=6000", fileURLToPath(import.meta.url), ...args], { encoding: "utf8" }); linha(x.stdout || "", x.stderr || ""); };
+  let inicial = null; // aos 10 minutos, com o arranque já feito, para se ver o que cresce daí em diante
   while (Date.now() - t0 < minutos * 60e3) {
-    await new Promise((r) => setTimeout(r, 30e3));
+    await new Promise((r) => setTimeout(r, cada));
     globalThis.gc(); globalThis.gc();
     const m = process.memoryUsage();
-    linha(`#MEM ${((Date.now() - t0) / 60e3).toFixed(1)} min · preso no heap ${Math.round(m.heapUsed / MB)} MB · processo ${Math.round(m.rss / MB)} MB`);
+    linha(`#MEM ${((Date.now() - t0) / 60e3).toFixed(1)} min · preso no heap ${Math.round(m.heapUsed / MB)} MB · processo ${Math.round(m.rss / MB)} MB · ${guardadas()} notícias`);
+    if (minutos > 15 && !inicial && Date.now() - t0 > 10 * 60e3) inicial = foto("a");
   }
-  const f = v8.writeHeapSnapshot(path.join(process.env.RUNNER_TEMP || "/tmp", "var.heapsnapshot"));
-  const r = spawnSync(process.execPath, ["--max-old-space-size=6000", fileURLToPath(import.meta.url), "--analisar", f], { encoding: "utf8" });
-  linha(r.stdout || "", r.stderr || "");
-  fs.rmSync(f, { force: true });
+  const final = foto("b");
+  outro("--analisar", final);
+  if (inicial) outro("--comparar", inicial, final);
   process.exit(0);
 }
 
@@ -75,4 +81,42 @@ function analisar(f) {
   const paginas = new Map();
   for (const p of grandes) { const t = T[N[p + nn]]; junta(paginas, (t.match(/<title>(?:<!\[CDATA\[)?([^<\]]{3,60})/i)?.[1] || t.replace(/\s+/g, " ").slice(0, 60)).trim(), p); }
   for (const [k, q, mb] of mostra(paginas, 30)) linha(`#PAGINA ${mb.toFixed(1)} MB · ${q} × ${k}`);
+}
+
+// o que cresceu entre duas fotografias: os objetos pelos campos que têm, os textos por quem os guarda
+function contar(f) {
+  if (fs.statSync(f).size > 500 * MB) return null;
+  const s = JSON.parse(fs.readFileSync(f, "utf8"));
+  const { node_fields: NF, node_types: NT, edge_fields: EF, edge_types: ET } = s.snapshot.meta;
+  const [nt, nn, ns, nc] = ["type", "name", "self_size", "edge_count"].map((x) => NF.indexOf(x));
+  const [et, en, eto] = ["type", "name_or_index", "to_node"].map((x) => EF.indexOf(x));
+  const N = s.nodes, E = s.edges, T = s.strings, nl = NF.length, el = EF.length;
+  const soma = new Map();
+  const mais = (k, b) => { const x = soma.get(k) || [0, 0]; x[0]++; x[1] += b; soma.set(k, x); };
+  const visto = new Uint8Array(N.length / nl);
+  const nomes = new Array(N.length / nl);
+  let e = 0;
+  for (let i = 0; i < N.length; i += nl) {
+    const t = NT[nt][N[i + nt]], campos = [];
+    let nome = T[N[i + nn]].slice(0, 50) || t;
+    for (let k = 0; k < N[i + nc]; k++, e += el) if (ET[et][E[e + et]] === "property" && campos.length < 7 && T[E[e + en]] !== "__proto__") campos.push(T[E[e + en]]);
+    if (t === "object" && nome === "Object") nome = `{${campos.join(",")}}`;
+    nomes[i / nl] = nome;
+    if (!/string/.test(t)) mais(`${t} ${/^(code|closure|hidden|object shape|native|number)$/.test(t) ? "" : nome}`, N[i + ns]);
+  }
+  e = 0;
+  for (let i = 0; i < N.length; i += nl) for (let k = 0; k < N[i + nc]; k++, e += el) {
+    const p = E[e + eto], te = ET[et][E[e + et]];
+    if (te === "weak" || visto[p / nl] || !/string/.test(NT[nt][N[p + nt]])) continue;
+    visto[p / nl] = 1;
+    mais(`texto ${te === "property" || te === "context" ? T[E[e + en]] : `(${te})`} em ${nomes[i / nl]}`, N[p + ns]);
+  }
+  return soma;
+}
+function comparar(a, b) {
+  const x = contar(a), y = contar(b);
+  if (!x || !y) return linha("fotografias da memória grandes demais para comparar");
+  const dif = [...y].map(([k, [n, t]]) => [k, n - (x.get(k)?.[0] || 0), (t - (x.get(k)?.[1] || 0)) / MB]).sort((p, q) => q[2] - p[2]);
+  linha(`#CRESCEU no total ${dif.reduce((s, d) => s + d[2], 0).toFixed(1)} MB`);
+  for (const [k, n, mb] of dif.slice(0, 40)) linha(`#CRESCEU ${mb.toFixed(2)} MB · ${n > 0 ? "+" : ""}${n} · ${k.slice(0, 130)}`);
 }

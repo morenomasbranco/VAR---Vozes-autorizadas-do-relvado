@@ -3,6 +3,8 @@
 name: medir-memoria
 on:
   workflow_dispatch:
+    inputs:
+      minutos: { description: "quantos minutos (mais de 15: diz também o que cresceu desde os 10)", default: "8" }
   push:
     branches-ignore: [main]
     paths: [scripts/medir-memoria.js, .github/workflows/medir-memoria.yml]
@@ -13,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        versao: [publicado, ramo]
+        versao: [ramo]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with: { path: ramo }
@@ -27,4 +29,4 @@ jobs:
         working-directory: ${{ matrix.versao }}
       - name: medir
         run: node --expose-gc --max-old-space-size=3000 ramo/scripts/medir-memoria.js ${{ matrix.versao }}
-        env: { MINUTOS: "8", PORT: "3001" }
+        env: { MINUTOS: "${{ inputs.minutos || '50' }}", PORT: "3001" }
