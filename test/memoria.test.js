@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { formatador } from "../server/util.js";
-import { reserva, memoria, semSegredos, aliviar, anotar, MB } from "../server/memoria.js";
+import http from "node:http";
+import { reserva, memoria, semSegredos, aliviar, anotar, enviarATodos, MB } from "../server/memoria.js";
 
 test("reserva: o teto em MB é do conjunto das listas, e sai o que foi usado há mais tempo", () => {
   const a = reserva("teste-a"), b = reserva("teste-b");
@@ -44,6 +45,29 @@ test("curva da memória: um ponto de 10 em 10 minutos, sem crescer para sempre",
   assert.deepEqual(curva[0], [0, 100, 200]);
   assert.ok(curva.at(-1)[0] > 60 * 24 * 29);
   assert.ok(curva.every((p, i) => !i || p[0] > curva[i - 1][0]));
+});
+
+test("tempo real: quem deixa de ler é desligado, em vez de acumular tudo na memória; os outros recebem tudo", async () => {
+  const clientes = new Set();
+  const srv = http.createServer((q, r) => { r.writeHead(200, { "Content-Type": "text/event-stream" }); r.flushHeaders(); r.nome = q.url; clientes.add(r); q.on("close", () => clientes.delete(r)); });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  let lido = 0;
+  const abrir = (nome, aoChegar) => new Promise((ok) => http.get({ port: srv.address().port, host: "127.0.0.1", path: nome, agent: false }, (r) => { r.on("error", () => {}); aoChegar(r); ok(r); }));
+  await abrir("/le", (r) => r.on("data", (b) => { lido += b.length; }));
+  await abrir("/parado", (r) => r.pause());
+  assert.equal(clientes.size, 2);
+  const msg = "x".repeat(100 * 1024);
+  let maior = 0;
+  for (let i = 0; i < 300; i++) {
+    enviarATodos(clientes, msg);
+    for (const r of clientes) maior = Math.max(maior, r.writableLength);
+    await new Promise((ok) => setImmediate(ok));
+  }
+  await new Promise((ok) => setTimeout(ok, 200));
+  assert.deepEqual([...clientes].map((r) => r.nome), ["/le"]);
+  assert.equal(lido, 300 * msg.length);
+  assert.ok(maior < 1.5 * MB, `${Math.round(maior / 1024)} KB à espera`);
+  srv.closeAllConnections(); srv.close();
 });
 
 test("duas listas com o mesmo nome não se misturam", () => {

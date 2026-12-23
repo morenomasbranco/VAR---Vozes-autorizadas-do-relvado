@@ -23,24 +23,36 @@ export function limparTexto(s) {
     .replace(/\bAIza[\w-]{30,}/g, "…")
     .replace(/\bEAA[A-Za-z0-9]{40,}/g, "…");
 }
-function semErros(v) {
-  if (Array.isArray(v)) return v.map(semErros);
-  if (v && typeof v === "object") {
-    const o = {};
-    for (const [k, x] of Object.entries(v)) if (k !== "erro" && k !== "ultimoErro") o[k] = semErros(x);
-    return o;
-  }
+// tira as mensagens de erro, no próprio objeto (acabado de ler do disco, ninguém mais o usa)
+function tirarErros(v) {
+  if (!v || typeof v !== "object") return v;
+  if (!Array.isArray(v)) { delete v.erro; delete v.ultimoErro; }
+  for (const x of Object.values(v)) tirarErros(x);
   return v;
 }
 
-// os ficheiros que existem agora, prontos a guardar
-export function fazerCopia({ pasta = PASTA, agora = Date.now() } = {}) {
-  const ficheiros = {};
+// a cópia dos ficheiros que existem agora, já comprimida. Um ficheiro de cada vez: com todos na memória ao mesmo tempo
+// (lidos, limpos e outra vez em texto), cada cópia gastava uns 100 MB e levava o site perto do limite
+export async function fazerCopia({ pasta = PASTA, agora = Date.now() } = {}) {
+  const gz = zlib.createGzip();
+  const partes = [];
+  gz.on("data", (b) => partes.push(b));
+  const fim = new Promise((ok, erro) => gz.on("end", ok).on("error", erro));
+  const escrever = (t) => new Promise((ok, erro) => gz.write(t, (e) => (e ? erro(e) : ok())));
+  const resumo = { competicoes: 0, jogos: 0 };
+  let n = 0;
+  await escrever(`{"v":1,"ts":${agora},"ficheiros":{`);
   for (const f of FICHEIROS) {
-    try { ficheiros[f] = JSON.parse(limparTexto(JSON.stringify(semErros(JSON.parse(fs.readFileSync(`${pasta}${f}`, "utf8")))))); } catch { /* não existe ainda */ }
+    let v;
+    try { v = tirarErros(JSON.parse(fs.readFileSync(`${pasta}${f}`, "utf8"))); } catch { continue; } // não existe ainda
+    if (f === "pt.json") Object.assign(resumo, { competicoes: Object.keys(v.comps || {}).length, jogos: Object.keys(v.jogos || {}).length });
+    v = JSON.stringify(v);
+    await escrever(`${n++ ? "," : ""}${JSON.stringify(f)}:${limparTexto(v)}`);
   }
-  const pt = ficheiros["pt.json"] || {};
-  return { v: 1, ts: agora, resumo: { competicoes: Object.keys(pt.comps || {}).length, jogos: Object.keys(pt.jogos || {}).length }, ficheiros };
+  await escrever(`},"resumo":${JSON.stringify(resumo)}}`);
+  gz.end();
+  await fim;
+  return Buffer.concat(partes);
 }
 
 // ao arrancar: se não há dados dos resultados, vão-se buscar à última cópia (nunca se escreve por cima do que existe)
@@ -79,7 +91,9 @@ export function rotasCopia(app, { verificar = verificarOidc } = {}) {
         workflow: ".github/workflows/copia-dados.yml",
       });
     } catch (e) { return res.status(401).json({ erro: e.message }); }
-    const gz = zlib.gzipSync(JSON.stringify(fazerCopia()));
-    res.set({ "Content-Type": "application/gzip", "Cache-Control": "no-store" }).send(gz);
+    try {
+      const gz = await fazerCopia();
+      res.set({ "Content-Type": "application/gzip", "Cache-Control": "no-store" }).send(gz);
+    } catch (e) { res.status(500).json({ erro: e.message }); }
   });
 }
