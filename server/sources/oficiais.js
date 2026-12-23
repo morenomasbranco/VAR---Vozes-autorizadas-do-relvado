@@ -644,8 +644,8 @@ export function createOficiais({ broadcast = () => {}, log = () => {}, config = 
       try {
         if (google && Date.now() > voltaAoSite) { google = false; est.modo = "site"; } // de meia em meia hora, volta a tentar o site
         const via = google ? "google" : s.leitor;
-        const lista = await LEITORES[via](s, est);
-        if (lista) await processa(s, soltar(lista), est, via);
+        const lista = soltar(await LEITORES[via](s, est)); // (fica guardada até à volta seguinte)
+        if (lista) await processa(s, lista, est, via);
         Object.assign(est, { ok: true, erro: null, ultimo: Date.now(), lidos: lista ? lista.length : est.lidos, modo: google ? "Google News" : "site" });
         falhas = 0;
       } catch (e) {

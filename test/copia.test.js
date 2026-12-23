@@ -9,10 +9,13 @@ import { vale } from "../scripts/copia-dados.js";
 
 const pastaNova = () => `${fs.mkdtempSync(path.join(os.tmpdir(), "copia-"))}/`;
 
-test("cópia: leva os resultados sem erros nem chaves", () => {
+const lerGz = (gz) => JSON.parse(zlib.gunzipSync(gz).toString("utf8"));
+
+test("cópia: leva os resultados sem erros nem chaves", async () => {
   const pasta = pastaNova();
   fs.writeFileSync(`${pasta}pt.json`, JSON.stringify({ comps: { a: { id: "a" } }, jogos: { j1: { id: "j1", viaUrl: "https://x.pt/?key=SEGREDO123&p=1" }, j2: { id: "j2" } }, pesquisa: { af: { proxima: 5, erro: "falhou em https://g.com/?key=AIzaSyA1234567890123456789012345678901" } } }));
-  const c = fazerCopia({ pasta, agora: 7 });
+  const c = lerGz(await fazerCopia({ pasta, agora: 7 }));
+  assert.equal(c.v, 1);
   assert.deepEqual(c.resumo, { competicoes: 1, jogos: 2 });
   assert.equal(c.ts, 7);
   assert.equal(c.ficheiros["pt.json"].pesquisa.af.erro, undefined);
@@ -30,7 +33,7 @@ test("cópia: repõe os ficheiros só quando o servidor arranca sem dados", asyn
   // o «Nesta semana» e a pesquisa na web de cada dia também voltam (refazê-los levava horas e gastava a quota)
   fs.writeFileSync(`${origem}efemerides.json`, JSON.stringify({ semana: "2026-10-12", versao: 2, eventos: [{ qid: "Q1" }] }));
   fs.writeFileSync(`${origem}efemerides-claude.json`, JSON.stringify({ "2026-10-15": { ok: true, itens: [] } }));
-  const gz = zlib.gzipSync(JSON.stringify(fazerCopia({ pasta: origem })));
+  const gz = await fazerCopia({ pasta: origem });
   const pedir = async () => new Response(gz);
   const destino = pastaNova();
   const r = await restaurar({ pasta: destino, pedir, log: () => {} });

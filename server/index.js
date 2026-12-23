@@ -7,7 +7,7 @@ import { createEnricher, fallback, RULES, NAO_FUTEBOL, MODALIDADES, modalidadeDe
 import { startRss, eDesporto } from "./sources/rss.js";
 import { startTelegram, clienteTelegram } from "./sources/telegram.js";
 import { enviarVideoTelegram, aquecerVideoTelegram } from "./tgvideo.js";
-import { apanharFalhas, vigiar } from "./memoria.js";
+import { apanharFalhas, vigiar, enviarATodos } from "./memoria.js";
 import { startBluesky } from "./sources/bluesky.js";
 import { startResults } from "./sources/results.js";
 import { startEspn } from "./sources/espn.js";
@@ -130,7 +130,7 @@ const status = { x: "ligado", fila: 0, publicadas: 0, juntas: 0, ignoradas: 0, s
 
 function broadcast(event, data) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of clients) res.write(msg);
+  enviarATodos(clients, msg);
 }
 const clamp = (n, a, b) => Math.min(b, Math.max(a, Math.round(Number(n) || a)));
 
@@ -611,7 +611,7 @@ app.get("/api/stream", (req, res) => {
   clients.add(res);
   req.on("close", () => clients.delete(res));
 });
-setInterval(() => { for (const res of clients) res.write(": ping\n\n"); }, 25000).unref();
+setInterval(() => enviarATodos(clients, ": ping\n\n"), 25000).unref();
 
 // em produção (npm run build), o próprio servidor entrega o site
 const dist = fileURLToPath(new URL("../web/dist", import.meta.url));

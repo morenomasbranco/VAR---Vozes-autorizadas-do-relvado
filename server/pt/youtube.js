@@ -10,7 +10,7 @@
 // Não precisa de chave. Os pedidos ao YouTube são espaçados (um a cada YOUTUBE_SEGUNDOS, 5 s por omissão), por isso
 // cada canal é revisto a cada 2 minutos.
 import fs from "node:fs";
-import { sleep, norm } from "../util.js";
+import { sleep, norm, soltar } from "../util.js";
 import { ASSOCIACOES } from "./catalogo.js";
 import { buscarPor, viaDisponivel, estadoEncaminhamento } from "../ponte.js";
 
@@ -279,7 +279,7 @@ export function createYoutube({ log = () => {} } = {}) {
     const html = await pedir(`https://www.youtube.com/results?search_query=${encodeURIComponent(c.procurar)}&sp=EgIQAg%253D%253D`);
     const re = new RegExp(c.reconhece, "i");
     const achado = lerPesquisaCanais(html).find((x) => re.test(norm(x.titulo)));
-    guardado[c.id] = { canalId: achado?.id || null, titulo: achado?.titulo || null, procuradoEm: Date.now() };
+    guardado[c.id] = soltar({ canalId: achado?.id || null, titulo: achado?.titulo || null, procuradoEm: Date.now() });
     gravar();
     if (achado) log(`[YouTube] ${c.nome}: canal «${achado.titulo}» (${achado.id})`);
     else log(`[YouTube] ${c.nome}: não encontrei o canal (põe-no no youtube.json)`);
@@ -323,7 +323,7 @@ export function createYoutube({ log = () => {} } = {}) {
             if (!d.canal) d.canal = nomeCanal;
             if (d.aoVivo && !e.diretos.some((x) => x.videoId === d.videoId && x.aoVivo)) log(`[YouTube] em direto em ${c.nome}: ${d.titulo}`);
           }
-          e.diretos = lista.map((d) => ({ ...d, org: c.assoc || c.id, nomeOrg: c.nome }));
+          e.diretos = soltar(lista.map((d) => ({ ...d, org: c.assoc || c.id, nomeOrg: c.nome })));
           if (st?.canal && !guardado[c.id]?.titulo) { guardado[c.id] = { ...guardado[c.id], titulo: st.canal }; gravar(); }
           e.canalUrl = base;
         }

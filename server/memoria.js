@@ -78,6 +78,18 @@ export function apanharFalhas(log = console.log) {
   });
 }
 
+/* ───── tempo real ───── */
+// manda uma mensagem a todas as páginas abertas. Uma página que deixou de ler sem fechar a ligação (telemóvel com o ecrã
+// apagado, rede perdida) fica com tudo o que se lhe manda à espera na memória do servidor: ao fim de 512 KB desliga-se.
+// O browser volta a ligar-se sozinho quando acordar, e a página relê o que mudou entretanto
+export const ATRASO_MAX = 512 * 1024;
+export function enviarATodos(clientes, msg) {
+  for (const res of clientes) {
+    if (res.writableLength > ATRASO_MAX) { clientes.delete(res); res.destroy(); }
+    else res.write(msg);
+  }
+}
+
 /* ───── vigia ───── */
 const emMB = (b) => Math.round(b / MB);
 const lerNumero = (fs_) => { for (const f of fs_) { try { const n = Number(fs.readFileSync(f, "utf8")); if (n > 0 && n < 2 ** 50) return n; } catch { /* não existe neste sistema */ } } return null; };

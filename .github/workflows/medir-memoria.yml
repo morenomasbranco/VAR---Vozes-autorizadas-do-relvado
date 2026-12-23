@@ -3,6 +3,8 @@
 name: medir-memoria
 on:
   workflow_dispatch:
+    inputs:
+      minutos: { description: "quantos minutos (mais de 15: diz também o que cresceu desde os 10)", default: "8" }
   push:
     branches-ignore: [main]
     paths: [scripts/medir-memoria.js, .github/workflows/medir-memoria.yml]
@@ -13,9 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        versao: [publicado, ramo]
+        versao: [ramo]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with: { path: ramo }
@@ -27,4 +29,27 @@ jobs:
         working-directory: ${{ matrix.versao }}
       - name: medir
         run: node --expose-gc --max-old-space-size=3000 ramo/scripts/medir-memoria.js ${{ matrix.versao }}
-        env: { MINUTOS: "8", PORT: "3001" }
+        env: { MINUTOS: "${{ inputs.minutos || '8' }}", PORT: "3001" }
+  # o site num contentor igual ao do alojamento (488 MB, a mesma imagem), com muita gente a abri-lo ao mesmo tempo
+  contentor:
+    strategy:
+      fail-fast: false
+      matrix:
+        versao: [publicado, ramo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ramo }
+      - uses: actions/checkout@v4
+        with: { path: publicado, ref: main }
+      - run: docker build -q -t var ${{ matrix.versao }}
+      - name: carga
+        run: |
+          docker run -d --name var -p 3001:3001 -m 488m --memory-swap 488m var
+          sleep 150
+          node ramo/scripts/carga.js 30 90 || true
+          docker inspect -f '#CONTENTOR a correr {{.State.Running}} · morto por falta de memória {{.State.OOMKilled}} · código {{.State.ExitCode}}' var
+          docker stats --no-stream --format '#CONTENTOR {{.MemUsage}}' var
+          docker logs var 2>&1 | grep -iE "Falha apanhada|heap|memory" | tail -5 || true
+          docker inspect -f '{{.State.Running}}' var | grep -q true
