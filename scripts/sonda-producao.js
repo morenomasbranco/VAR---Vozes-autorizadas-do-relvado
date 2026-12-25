@@ -280,6 +280,16 @@ try {
   const r = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent("SELECT ?e WHERE { ?e wdt:P31 wd:Q16466010 } LIMIT 3")}`, { headers: { ...UA, Accept: "application/sparql-results+json" }, signal: AbortSignal.timeout(60000) });
   linha(`== Wikidata daqui == ${r.status} em ${Date.now() - t0} ms`);
 } catch (e) { linha("fontes do Nesta semana: erro", e.message); }
+// o que entrou dos canais do Telegram: para ver se passa alguma coisa que não é futebol, ou se fica algum golo de fora
+try {
+  const lista = await j("/api/videos/latest?limit=800");
+  const canais = lista.filter((v) => (v.sources || []).some((s) => s.fonte === "telegram"));
+  linha(`== canais do Telegram == ${canais.length} de ${lista.length} vídeos`);
+  for (const v of canais) {
+    const s = v.sources.find((x) => x.fonte === "telegram");
+    linha(`TG ${s.post_id} | ${new Date(v.created_time).toISOString().slice(0, 16)} | ${v.category} | ${v.teams ? `${v.teams.home} x ${v.teams.away}` : "-"} | ${v.sources.length} fonte(s) | ${String(s.title).replace(/\s+/g, " ").slice(0, 170)}`);
+  }
+} catch (e) { linha("canais do Telegram: erro", e.message); }
 // vídeos do Telegram servidos pelo site, pedidos como o Chrome os pede: «bytes=0-» (até 8 MB por resposta) e o fim do
 // ficheiro (onde costuma estar o «moov» quando não está no início); quanto tempo até ao primeiro byte, se chega tudo
 // o que o servidor promete (Content-Length) e com que codec (o HEVC/H.265 não toca no Chrome de muitos Windows)
