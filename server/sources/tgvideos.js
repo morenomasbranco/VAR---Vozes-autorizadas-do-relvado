@@ -12,6 +12,10 @@ const decode = (s) => String(s || "")
   .replace(/&([a-z#0-9]+);/gi, (m, n) => ENT[n] ?? m);
 const texto = (html) => decode(String(html || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/[ \t]+/g, " ").trim();
 
+// a publicidade do canal («Entrem: @canal», «Sigam…», «Via @…», uma linha só com @ ou uma ligação) não faz parte do título
+const PUBLICIDADE = /^\W*(?:(?:entrem?|entra|sigam?|segue|inscrev\S*|participem?|junta-te|juntem-se|join|follow(?: us)?|subscribe|cr[ée]ditos?|fonte|source|via|canal|grupo)(?![\p{L}\d])[^@]{0,40}(?:@|t\.me\/|https?:).*|(?:[^\p{L}\d@]*(?:@[\w.]+|(?:https?:\/\/|t\.me\/)\S+))+\W*|(?:source|via|fonte|\W)+)$/iu;
+export const semPublicidade = (linhas) => linhas.filter((l) => !PUBLICIDADE.test(l) || /^[^\p{L}\d@]+$/u.test(l));
+
 // cada mensagem da página pública começa em data-post="canal/123"
 export function lerPagina(html, canal) {
   const out = [];
@@ -27,7 +31,7 @@ export function lerPagina(html, canal) {
     const mp4 = p.match(/<video[^>]+src="([^"]+)"/)?.[1] || null;
     const t = texto(p.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/)?.[1]);
     const quando = Date.parse(p.match(/<time[^>]+datetime="([^"]+)"/)?.[1] || "") || Date.now();
-    const titulo = t.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 2).join(" — ").slice(0, 200);
+    const titulo = semPublicidade(t.split("\n").map((l) => l.trim()).filter(Boolean)).slice(0, 2).join(" — ").slice(0, 200);
     out.push({
       fonte: "telegram",
       post_id: `tg:${canal.toLowerCase()}:${n}`,
