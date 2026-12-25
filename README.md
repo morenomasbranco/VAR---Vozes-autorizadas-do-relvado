@@ -153,6 +153,8 @@ npm start
 
 O servidor entrega o site e a API na porta 3001. Tem de estar sempre ligado, por isso serve um computador teu, um Raspberry Pi ou uma máquina virtual gratuita, como a Always Free da Oracle Cloud. Se quiseres o site no Netlify (plano gratuito), o `netlify.toml` já está preparado: cria no Netlify a variável `VITE_API_URL` com o endereço do servidor e põe o endereço do site em `ALLOWED_ORIGIN` no `.env` do servidor.
 
+**Link do Vercel.** A página também pode estar no Vercel (`verifiedactionreports.vercel.app`): o `vercel.json` publica só a página e os dados vêm deste servidor, que tem de continuar ligado. O servidor só aceita os endereços de `server/enderecos.js`; para juntar outro, põe-no em `ALLOWED_ORIGIN`. Se o endereço do servidor mudar, muda-o no `vercel.json`.
+
 ## Nesta semana
 
 O que aconteceu no desporto nos sete dias da semana atual (de segunda a domingo), há 1, 2, 3, 4, 5, 10, 15… 100 anos: acontecimentos, nascimentos e mortes da Wikipédia (pela API «Neste dia» e, se ela falhar, pela página de cada dia), desportistas e acontecimentos de futebol, futsal, basquetebol e hóquei em patins do Wikidata, e jogos de futebol e de basquetebol da ESPN. A lista é refeita quando a semana muda e revista de meia em meia hora. O estado está em `/api/efemerides/estado`.
