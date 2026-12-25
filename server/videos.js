@@ -176,6 +176,8 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
   try { videos = JSON.parse(fs.readFileSync(FILE, "utf8")).filter((v) => idade(v) < IDADE_MAX); } catch { videos = []; }
   // os do Streamain guardados antes do filtro só de futebol: o que não passa no filtro sai
   videos = videos.filter((v) => !(v.sources?.length && v.sources.every((x) => x.fonte === "streamain" && !aceitaStreamain(x))));
+  // os do Telegram que entraram sem texto (o título era só «Vídeo de t.me/…»): não se sabe o que são, saem
+  videos = videos.filter((v) => !(v.sources?.length && v.sources.every((x) => x.fonte === "telegram" && /^(Vídeo de t\.me\/.*)?$/.test(x.title || ""))));
   // os da Sport TV guardados com a etiqueta e a duração no título («Novo 1:25 Golo! …»): saem, e voltam limpos na
   // próxima leitura da Sport TV (as equipas e o resultado tinham sido lidos do título errado)
   videos = videos.filter((v) => !(v.sources?.length && v.sources.every((x) => x.fonte === "sporttv" && tituloSujo(x.title))));

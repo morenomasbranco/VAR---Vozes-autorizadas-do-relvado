@@ -2,6 +2,7 @@
 // (https://t.me/s/<canal>). Não precisa de conta nem de sessão: é a mesma página que qualquer browser abre.
 // Os vídeos pequenos vêm com o endereço do ficheiro e tocam no próprio site; os grandes abrem no Telegram.
 import { sleep, lerTexto, soltar } from "../util.js";
+import { eFutebol, outraCoisa } from "./streamain.js";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", "#39": "'" };
@@ -32,7 +33,7 @@ export function lerPagina(html, canal) {
       post_id: `tg:${canal.toLowerCase()}:${n}`,
       crosspost_of: null,
       canal,
-      title: titulo || `Vídeo de t.me/${canal}`,
+      title: titulo,
       reddit_url: `https://t.me/${canal}/${n}`, // ligação para a publicação original (o nome do campo vem do Reddit)
       video_url: `https://t.me/${canal}/${n}`,
       hls: null,
@@ -47,6 +48,20 @@ export function lerPagina(html, canal) {
   return out;
 }
 
+// Só futebol. Estes canais são quase só golos e lances, mas às vezes publicam outras coisas (foi assim que entrou um vídeo
+// de humor do Instagram). Por isso ficam de fora:
+//   1. os vídeos sem texto: não há maneira de saber o que são (2 em 90 publicações do canal);
+//   2. os que dizem que são de outra coisa (lutas, basquetebol, jogos de computador…);
+//   3. os que só trazem risos ou insultos, sem uma palavra de futebol.
+// Tudo o resto entra: exigir uma palavra de futebol deitava fora 7 vídeos bons («Vitor Roque está expulso») em cada 88
+const LUTAS = /(?<![\p{L}\d])(bmf|cintur[ãa]o|nocaute|knockout|octógono|peso[- ](pena|leve|médio|pesado|galo|mosca))(?![\p{L}\d])/iu;
+const GRACAS = /k{4,}|(?:ha){3,}|(?:rs){2,}|(?<!\p{L})(?:vai se fuder|vtnc|vsf|fdp|pqp)(?!\p{L})/iu;
+export function eDeFutebol(titulo) {
+  const t = String(titulo || "").trim();
+  if (!/\p{L}/u.test(t) || outraCoisa(t) || LUTAS.test(t)) return false;
+  return !GRACAS.test(t) || eFutebol(t);
+}
+
 export function startTgVideos(canais, add, log, estado = {}) {
   if (!canais.length) return;
   const ritmo = Math.max(3, Number(process.env.TELEGRAM_VIDEOS_SEGUNDOS) || 5) * 1000;
@@ -59,8 +74,9 @@ export function startTgVideos(canais, add, log, estado = {}) {
           const res = await fetch(`https://t.me/s/${c.canal}`, { headers: { "User-Agent": UA, "Accept-Language": "pt-PT,pt;q=0.9,en;q=0.8" } });
           if (!res.ok) throw new Error(`a página do canal respondeu ${res.status}`);
           const lidos = soltar(lerPagina(await lerTexto(res), c.canal)).map((v) => ({ ...v, regiao: c.regiao || "mundo" }));
-          for (const v of lidos) add(v);
-          Object.assign(est, { ok: true, erro: null, ultimo: Date.now(), comVideo: lidos.length });
+          const entram = lidos.filter((v) => eDeFutebol(v.title));
+          for (const v of entram) add(v);
+          Object.assign(est, { ok: true, erro: null, ultimo: Date.now(), comVideo: lidos.length, deFora: lidos.length - entram.length });
           espera = ritmo;
         } catch (e) {
           Object.assign(est, { ok: false, erro: e.message });

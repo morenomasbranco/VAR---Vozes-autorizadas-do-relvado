@@ -20,7 +20,7 @@ const NAO_FUTEBOL = new RegExp([
   "minecraft", "fortnite", "roblox", "\\bgta\\b", "grand theft auto", "call of duty", "warzone", "valorant", "league of legends", "counter[- ]?strike", "\\bcs ?go\\b", "\\bcs2\\b",
   "among us", "pok[eé]mon", "clash (royale|of clans)", "brawl stars", "free ?fire", "apex legends", "overwatch", "genshin", "rocket league", "super mario", "mario kart", "zelda", "elden ring",
   "gameplay", "let'?s play", "speedrun", "walkthrough", "playthrough", "\\bgaming\\b", "\\bgamer\\b", "e-?football", "\\bea ?(sports )?fc ?\\d{2}", "\\bfifa ?\\d{2}\\b", "ultimate team", "\\bpes ?20\\d\\d",
-  "\\bnba\\b", "\\bufc\\b", "\\bmma\\b", "boxing", "\\bboxe\\b", "tennis", "t[eé]nis", "\\bf1\\b", "formula ?1", "motogp", "rugby", "\\bnfl\\b", "\\bmlb\\b", "\\bnhl\\b", "hockey", "basketball", "baseball", "cricket", "wrestling", "\\bwwe\\b",
+  "\\bnba\\b", "\\bufc\\b", "\\bmma\\b", "boxing(?! day)", "\\bboxe\\b", "tennis", "t[eé]nis", "\\bf1\\b", "formula ?1", "motogp", "rugby", "\\bnfl\\b", "\\bmlb\\b", "\\bnhl\\b", "hockey", "basketball", "baseball", "cricket", "wrestling", "\\bwwe\\b",
   "unboxing", "asmr", "tiktok compilation", "prank", "reaction to", "music video", "trailer",
 ].join("|"), "i");
 const FUTEBOL = new RegExp([
@@ -31,6 +31,7 @@ const FUTEBOL = new RegExp([
   "\\bfc\\b", "\\bsc\\b", "\\bcf\\b", "benfica", "sporting", "\\bporto\\b", "real madrid", "barcelona", "bar[cç]a", "atl[eé]tico", "arsenal", "chelsea", "liverpool", "manchester", "man (city|utd|united)", "tottenham", "newcastle", "juventus", "\\binter\\b", "milan", "napoli", "\\broma\\b", "bayern", "dortmund", "psg", "paris saint", "marseille", "flamengo", "palmeiras", "boca juniors", "river plate",
   "\\bpenalt", "pen[aá]lti", "red card", "\\bvar\\b", "free[- ]kick", "hat[- ]trick", "\\bassist", "goalkeeper", "guarda-redes",
 ].join("|"), "i");
+export const outraCoisa = (t) => NAO_FUTEBOL.test(String(t || ""));
 export const eFutebol = (t) => { const s = String(t || ""); return !NAO_FUTEBOL.test(s) && FUTEBOL.test(s); };
 // vídeos do Streamain tirados à mão (o id de 15 caracteres do endereço streamain.com/en/<id>/watch)
 export const RECUSADOS = new Set(["luSIbqVpKPbmv8J", ...String(process.env.STREAMAIN_FORA || "").split(",").map((x) => x.trim()).filter(Boolean)]);
