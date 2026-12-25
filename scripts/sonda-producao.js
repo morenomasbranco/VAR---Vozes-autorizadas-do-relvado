@@ -287,7 +287,7 @@ try {
   linha(`== canais do Telegram == ${canais.length} de ${lista.length} vídeos`);
   for (const v of canais) {
     const s = v.sources.find((x) => x.fonte === "telegram");
-    linha(`TG ${s.post_id} | ${new Date(v.created_time).toISOString().slice(0, 16)} | ${v.category} | ${v.teams ? `${v.teams.home} x ${v.teams.away}` : "-"} | ${v.sources.length} fonte(s) | ${String(s.title).replace(/\s+/g, " ").slice(0, 170)}`);
+    linha(`TG ${s.url} | ${new Date(v.created_time).toISOString().slice(0, 16)} | ${v.category} | ${v.teams ? `${v.teams.home} x ${v.teams.away}` : "-"} | ${v.sources.length} fonte(s) | ${String(v.title).replace(/\s+/g, " ").slice(0, 170)}`);
   }
 } catch (e) { linha("canais do Telegram: erro", e.message); }
 // vídeos do Telegram servidos pelo site, pedidos como o Chrome os pede: «bytes=0-» (até 8 MB por resposta) e o fim do
