@@ -69,16 +69,28 @@ const limpa = (s) => String(s || "")
   .replace(/\s+/g, " ").trim();
 
 // «Benfica [1] - 0 Porto - Vangelis Pavlidis 67'», «GOAL Benfica 1-0 Porto - Pavlidis 67'», «Benfica 1 x [1] Porto | Samu 90+2'»
+// um nome de pessoa: até 4 palavras com maiúscula, salvo as partículas («Bruno de Carvalho», «Virgil van Dijk»). Fica de fora uma
+// frase («Vitor Roque está expulso.»), o que se fez («Declarações de Alex Telles») e uma competição («Liga Portugal»)
+const eNome = (s) => {
+  const p = String(s || "").trim().split(/\s+/);
+  return p.length <= 4 && /^\p{Lu}/u.test(p[0]) && !/[.!?…]$/.test(p.at(-1).replace(/^\p{Lu}\p{Ll}?\.$/u, "")) && p.every((x) => /^\p{Lu}/u.test(x) || /^(?:d[aeio]s?|del|della|van|von|der|den|ter|el|al|bin|ben|la|le|e|y|d['’].+|o['’].+)$/iu.test(x))
+    && !/^(?:declara|entrevista|p[êe]n[aá]lti|chegada|treino|lance|momento|festa|apito|rea[çc]|confer|coletiva|bastidores|gols?|golos|liga|ta[çc]a|copa|s[ée]rie|premier|champions|campeonato|brasileir)/iu.test(p[0]);
+};
+
 export function extrair(titulo) {
   // «FC Vizela 0 [2] Sporting CP B» (a Sport TV às vezes não põe o traço entre os resultados): com os parênteses
   // retos a marcar um dos lados, o traço que falta é evidente
-  const t = limpa(titulo).replace(/(\s\d{1,2})\s+(\[\d{1,2}\])(?=\s)/, "$1 - $2").replace(/(\s\[\d{1,2}\])\s+(\d{1,2})(?=\s)/, "$1 - $2");
+  // «(Versão Globo)» diz de que televisão é a imagem, não quem marcou
+  const t = limpa(String(titulo || "").replace(/\(\s*vers[ãa]o[^)]*\)/gi, " ")).replace(/[\s—–|-]+$/, "").replace(/(\s\d{1,2})\s+(\[\d{1,2}\])(?=\s)/, "$1 - $2").replace(/(\s\[\d{1,2}\])\s+(\d{1,2})(?=\s)/, "$1 - $2");
   const out = { home_team: null, away_team: null, score: null, scorer_side: null, player: null, minute: null, opponent: null };
   const m = t.match(/^(.+?)\s+(\[?)(\d{1,2})(\]?)\s*[-–x:]\s*(\[?)(\d{1,2})(\]?)\s+(.+)$/i);
   if (m) {
     // «Gol do Palmeiras! — Palmeiras 1x0 Santos»: a equipa da casa é o que vem depois do último separador
-    out.home_team = m[1].split(/\s[—–|-]\s|[!:]\s/).pop().replace(/\s*\((?:pen|penalty|og|agg)[^)]*\)\s*$/i, "").trim();
+    out.home_team = m[1].split(/\s[—–|-]\s|[!:]\s/).pop().replace(/^[\s—–|-]+/, "").replace(/\s*\((?:pen|penalty|og|agg)[^)]*\)\s*$/i, "").trim();
     out.score = `${m[3]}-${m[6]}`;
+    // «Gol Neymar (Golaço)- Vitória 1 x 2 Santos»: o marcador vem antes do jogo
+    const antes = /^\P{L}*(?:gol|golo|gola[çc]o|goal)\s/iu.test(titulo) && m[1].match(/^(?:(?:de|do|da)\s+)?([^!:]+?)\s*[-–—]\s+(.+)$/i);
+    if (antes) out.home_team = antes[2].trim();
     if (m[2] && m[4]) out.scorer_side = "home";
     else if (m[5] && m[7]) out.scorer_side = "away";
     const resto = m[8];
@@ -92,6 +104,10 @@ export function extrair(titulo) {
       if (mm) { out.away_team = mm[1]; out.minute = mm[2].replace(/\s/g, ""); }
     }
     if (cauda) lerJogador(cauda, out);
+    if (antes && !out.player) {
+      const quem = antes[1].replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+      if (eNome(quem) && ![out.home_team, out.away_team].some((e) => norm(e) === norm(quem))) out.player = quem; // «Golo do Benfica - Benfica 1-0 Porto»
+    }
   } else {
     // sem resultado no título («Rodri red card vs Arsenal 34'», «Great save by Diogo Costa vs Sporting»):
     // o que vem antes do «vs» é quase sempre o jogador, e o que vem depois é o adversário; as equipas do
@@ -102,7 +118,7 @@ export function extrair(titulo) {
     const corpo = semCat.replace(/(\d{1,3}(?:\s*\+\s*\d{1,2})?)\s*['’]\s*$/, "").replace(/[-–|:,!]\s*$/, "").trim();
     const vs = corpo.match(/^(.{2,40}?)\s+(?:vs?\.?|v|contra|against)\s+(.{2,40})$/i);
     const quem = (vs ? vs[1] : corpo.split(/\s[—–|-]\s|[!:]\s/).pop()).trim();
-    if (quem && quem.split(" ").length <= 4 && /^\p{Lu}/u.test(quem)) out.player = quem;
+    if (eNome(quem)) out.player = quem;
     if (vs) out.opponent = vs[2].trim();
   }
   if (out.player && /^(resumo|highlights?|melhores momentos|golo|goal|gol|extended|todos os golos|all goals)$/i.test(out.player)) out.player = null;
