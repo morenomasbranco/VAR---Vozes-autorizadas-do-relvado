@@ -23,9 +23,13 @@ test("endereços: a pergunta do browser antes de enviar dados leva resposta, só
   assert.equal(outroEndereco({ method: "POST", headers: { origin: NOVO } }).terminar, false);
 });
 
-test("vercel.json: publica só a página e pede os dados ao servidor", () => {
+test("vercel.json: publica só a página (um serviço) e pede os dados ao servidor", () => {
   const v = JSON.parse(fs.readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
-  assert.equal(v.outputDirectory, "web/dist");
-  const servidor = v.buildCommand.match(/VITE_API_URL=(https:\/\/\S+)/)[1];
+  // sem isto o Vercel vê vários projetos no repositório (o Dockerfile e a cópia antiga VAR-12-6-5 6) e recusa-se a publicar
+  assert.deepEqual(Object.keys(v.services), ["app"]);
+  assert.equal(v.services.app.outputDirectory, "web/dist");
+  for (const k of ["framework", "buildCommand", "installCommand", "outputDirectory"]) assert.equal(v[k], undefined, `${k} só pode estar dentro do serviço`);
+  const servidor = v.services.app.buildCommand.match(/VITE_API_URL=(https:\/\/\S+)/)[1];
   assert.equal(v.rewrites[0].destination, `${servidor}/api/:caminho*`);
+  assert.deepEqual(v.rewrites.at(-1), { source: "/(.*)", destination: { service: "app" } });
 });
