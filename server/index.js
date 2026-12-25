@@ -8,6 +8,7 @@ import { startRss, eDesporto } from "./sources/rss.js";
 import { startTelegram, clienteTelegram } from "./sources/telegram.js";
 import { enviarVideoTelegram, aquecerVideoTelegram } from "./tgvideo.js";
 import { apanharFalhas, vigiar, enviarATodos } from "./memoria.js";
+import { outroEndereco } from "./enderecos.js";
 import { startBluesky } from "./sources/bluesky.js";
 import { startResults } from "./sources/results.js";
 import { startEspn } from "./sources/espn.js";
@@ -339,10 +340,10 @@ const portugal = createPortugal({ log, broadcast: (e, d) => broadcast(e, d), lig
 apanharFalhas(log); // um erro perdido fica registado, em vez de deitar o site abaixo
 vigiar();
 const app = express();
-const ORIGINS = (process.env.ALLOWED_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean);
 app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (origin && ORIGINS.includes(origin)) res.set({ "Access-Control-Allow-Origin": origin, Vary: "Origin" });
+  const { cabecalhos, terminar } = outroEndereco(req);
+  res.set(cabecalhos);
+  if (terminar) return res.status(204).end();
   next();
 });
 // os cartões dos jogos em direto têm a hora do apito inicial: com muitas notícias depois disso ficavam fora do

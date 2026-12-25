@@ -681,8 +681,8 @@ function AutoVideo({ embed, title }) {
     <div ref={ref} className={`vauto ${aTocar ? "on" : ""}`} aria-hidden="true">
       {visto && (embed.tipo === "iframe"
         ? <iframe src={comAutoplay(embed.src)} title={title} allow="autoplay; encrypted-media; picture-in-picture" tabIndex={-1} />
-        : embed.tipo === "hls" ? <VideoHls src={embed.src} mp4={embed.mp4} auto {...ev} />
-          : <video className="vplayer" src={embed.src} muted loop playsInline autoPlay {...ev} />)}
+        : embed.tipo === "hls" ? <VideoHls src={embed.src} mp4={doServidor(embed.mp4)} auto {...ev} />
+          : <video className="vplayer" src={doServidor(embed.src)} muted loop playsInline autoPlay {...ev} />)}
     </div>
   );
 }

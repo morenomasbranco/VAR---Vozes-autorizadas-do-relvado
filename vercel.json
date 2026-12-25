@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --no-audit --no-fund",
+  "buildCommand": "VITE_API_URL=https://p01--var--tdhb8zl9kmy6.code.run npm run build",
+  "outputDirectory": "web/dist",
+  "git": {
+    "deploymentEnabled": {
+      "claude/*": false
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:caminho*",
+      "destination": "https://p01--var--tdhb8zl9kmy6.code.run/api/:caminho*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
