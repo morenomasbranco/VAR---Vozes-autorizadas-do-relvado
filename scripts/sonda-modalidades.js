@@ -3,9 +3,10 @@
 import { gzipSync } from "node:zlib";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 // «POST endereço corpo» faz um pedido como o botão «ver mais» do site; «- endereço» tira os scripts, estilos e svg.
+const FPB = "https://www.fpb.pt/wp-admin/admin-ajax.php?action=get_more_days";
 const URLS = process.argv.length > 2 ? process.argv.slice(2) : [
-  "= https://www.slbenfica.pt/pt-pt/agora/agenda agenda-content-wrapper data-month=\"12\" 60000", "= https://www.slbenfica.pt/pt-pt/agora/agenda 29/12/2026|30/12/2026|2026-12-29 - 40000", "https://ws.fpa.pt/index.php/getAgendaJogosFAP/",
-  "POST https://www.fpb.pt/wp-admin/admin-ajax.php action=get_calendario", "https://fpv-web.dataproject.com/CompetitionMatches.aspx?ID=147",
+  `${FPB}&period[time_option]=loadmore&period[from_date]=2026-12-26&period[to_date]=2027-01-04`, `${FPB}&period[time_option]=fromInit&period[from_date]=26-12-2026&period[to_date]=04-01-2027`,
+  `${FPB}&period[time_option]=loadmore&period[from_date]=2027-01-09&period[to_date]=2027-01-10&competicao=11441`, "https://fpv-web.dataproject.com/MainHome.aspx", "https://live.hoqueipatins.pt/api/schedule",
 ];
 function cortar(t, [m1, m2, n]) {
   const i = t.search(new RegExp(m1)), k = m2 === "-" ? -1 : t.indexOf(m2, i);
