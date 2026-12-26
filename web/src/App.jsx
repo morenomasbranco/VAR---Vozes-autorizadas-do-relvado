@@ -1241,11 +1241,14 @@ const CSS = `
    escondido à direita); em janelas mais estreitas mantêm uma largura que se leia, e desliza-se */
 @media(min-width:1240px){
   .apito .ronda .cols{grid-auto-columns:minmax(0,1fr)}
-  .apito .ronda .col{padding:0 10px}
-  .apito .ronda .col:first-child{padding-left:0} .apito .ronda .col:last-child{padding-right:0}
-  .apito .ronda .ctitle{overflow-wrap:break-word}
+  .apito .ronda .col,.apito .ocols .col{padding:0 10px}
+  .apito .ronda .col:first-child,.apito .ocols .col:first-child{padding-left:0} .apito .ronda .col:last-child,.apito .ocols .col:last-child{padding-right:0}
+  .apito .ronda .ctitle,.apito .ocols .ctitle{overflow-wrap:break-word}
+  /* Ligas e Federações: o mesmo, com a coluna «FIFA · UEFA · CONMEBOL» um pouco mais larga, para o nome caber numa linha */
+  .apito .ocols{grid-auto-flow:row;grid-template-columns:var(--ocols)}
+  .apito .ocols .cmeta{flex-wrap:wrap;row-gap:2px} .apito .ocols .colh{white-space:nowrap}
 }
-@media(min-width:1240px) and (max-width:1500px){.apito .ronda .col{padding:0 8px} .apito .ronda .ctitle{font-size:15px} .apito .ronda .colh{font-size:16px}}
+@media(min-width:1240px) and (max-width:1500px){.apito .ronda .col,.apito .ocols .col{padding:0 8px} .apito .ronda .ctitle,.apito .ocols .ctitle{font-size:15px} .apito .ronda .colh{font-size:16px} .apito .ocols .colh{font-size:15px;gap:5px}}
 @media(max-width:640px){.apito .cols{grid-auto-columns:minmax(84vw,1fr);scroll-snap-type:x mandatory}.apito .col{scroll-snap-align:start}}
 /* faixa horizontal de vídeos, por cima das notícias */
 .apito .vbar{margin:22px 0 18px}
@@ -2946,7 +2949,7 @@ export default function App() {
                     <div className="colsbar" ref={barraRef} onScroll={() => sincroniza(barraRef, colsRef)} aria-hidden="true">
                       <div style={{ width: colsW || 1 }} />
                     </div>
-                    <div className="cols ocols" ref={colsRef} onScroll={() => sincroniza(colsRef, barraRef)}>
+                    <div className="cols ocols" style={{ "--ocols": ofic.grupos.map((g) => (g.id === "int" ? "minmax(0,1.3fr)" : "minmax(0,1fr)")).join(" ") }} ref={colsRef} onScroll={() => sincroniza(colsRef, barraRef)}>
                       {ofic.grupos.map((g) => {
                         const daCol = lista.filter((x) => x.grupo === g.id);
                         const n = ofN[g.id] || 15;

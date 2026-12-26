@@ -171,7 +171,7 @@ Ao contrário do resto do site, isto tem custo: cada dia é um pedido ao Claude 
 
 ## Ligas e Federações (notícias e comunicados oficiais)
 
-A secção **Ligas e Federações** (separador próprio, entre o Feed e os Resultados) tem as notícias e os comunicados oficiais das ligas e federações: Premier League e FA, LALIGA e RFEF, Ligue 1 e FFF, Bundesliga e DFB, Lega Serie A e FIGC, CBF, FIFA, UEFA, CONMEBOL, FPF e Liga Portugal. Estão no `oficiais.json`, uma coluna por país (a primeira, «Portugal», é a da FPF e da Liga), com um filtro Todos · Notícias · Comunicados.
+A secção **Ligas e Federações** (separador próprio, entre o Feed e os Resultados) tem as notícias e os comunicados oficiais das ligas e federações: Premier League e FA, LALIGA e RFEF, Ligue 1 e FFF, Bundesliga e DFB, Lega Serie A e FIGC, FIFA, UEFA, CONMEBOL, FPF e Liga Portugal. Estão no `oficiais.json`, uma coluna por país (a primeira, «Portugal», é a da FPF e da Liga), com um filtro Todos · Notícias · Comunicados.
 
 As 22 associações distritais (grupo `af` do `oficiais.json`) não aparecem aqui: as notícias e os comunicados de cada uma vão para a coluna dela na secção **Distritais**. As notícias que a FPF publica sobre uma associação («AF Braga…», «A.F. Lisboa…», «Associação de Futebol do Porto…», «distrital de Leiria…») também saem da coluna «Portugal» e vão para a associação certa (`associacaoDoTexto`, em `server/pt/catalogo.js`). As entradas gravadas antes desta mudança são arrumadas quando o servidor arranca.
 

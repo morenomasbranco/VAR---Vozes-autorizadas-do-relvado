@@ -675,7 +675,8 @@ export function createOficiais({ broadcast = () => {}, log = () => {}, config = 
       setInterval(() => { const n = itens.length; itens = itens.filter((x) => Date.now() - x.ts < IDADE_MAX); if (itens.length !== n) sujo = true; }, 3600e3).unref();
     },
     // «Ligas e Federações»: tudo menos as associações (que estão nas Distritais)
-    lista: (limit = 1500) => itens.filter((x) => x.grupo !== "af").slice(0, limit),
+    // (sem o que ficou guardado de uma coluna que já não existe, como a do Brasil)
+    lista: (limit = 1500) => itens.filter((x) => x.grupo !== "af" && GRUPOS.some((g) => g.id === x.grupo)).slice(0, limit),
     grupos: () => GRUPOS.filter((g) => g.id !== "af"),
     // «Distritais»: notícias, comunicados e imprensa de cada associação (associação → entradas, da mais recente)
     daAssociacao: (assoc = null, limite = 60) => {

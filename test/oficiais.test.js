@@ -115,3 +115,13 @@ test("Sen7ir: a API em JSON lê-se como um feed, e o filtro separa o futebol (AF
   assert.equal(onde("Portugal vence País de Gales na estreia de Jorge Jesus. Um tiro de fora da área deu a vitória e abriu a caminhada rumo ao Mundial"), "viseu");
   assert.equal(onde("UD Sampedrense e HDA Cinfães empatam no arranque da época de futsal"), "modalidades");
 });
+
+test("Ligas e Federações sem o Brasil, e as 22 associações com notícias, comunicados e imprensa", async () => {
+  const { ASSOCIACOES, orgPorNome } = await import("../server/pt/catalogo.js");
+  const { fontesImprensa } = await import("../server/sources/oficiais.js");
+  const cfg = JSON.parse(fs.readFileSync(new URL("../oficiais.json", import.meta.url)));
+  assert.deepEqual(cfg.grupos.filter((g) => g.id !== "af").map((g) => g.id), ["pt", "en", "es", "fr", "de", "it", "int"]);
+  assert.deepEqual(cfg.fontes.filter((f) => !cfg.grupos.some((g) => g.id === f.grupo)).map((f) => f.id), []);
+  const tem = new Set([...cfg.fontes.filter((f) => f.grupo === "af").map((f) => `${f.assoc || orgPorNome(f.org)?.key} ${f.tipo}`), ...fontesImprensa().map((f) => `${f.assoc} ${f.tipo}`)]);
+  assert.deepEqual(ASSOCIACOES.flatMap((a) => ["noticia", "comunicado", "imprensa"].map((t) => `${a.key} ${t}`)).filter((k) => !tem.has(k)), []);
+});
