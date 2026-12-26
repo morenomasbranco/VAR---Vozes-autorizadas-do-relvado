@@ -298,6 +298,8 @@ function Post({ p, API, agora }) {
   );
 }
 
+// as 22 associações ficam todas à vista, umas por baixo das outras: em cada uma, primeiro só as mais recentes
+const PRIMEIRAS = 4;
 const VER = [["tudo", "Tudo"], ["associacao", "Associação"], ["imprensa", "Imprensa"], ["clubes", "Clubes"]];
 
 export default function Distritais({ API = "", now, query = "", escolha, setEscolha }) {
@@ -411,7 +413,7 @@ export default function Distritais({ API = "", now, query = "", escolha, setEsco
       </details>}
       <div className="cols dcols">
         {colunas.map((c) => {
-          const k = n[c.key] || 12;
+          const k = n[c.key] || PRIMEIRAS;
           return (
             <section key={c.key} className="col">
               <h2 className="colh">{c.nome} {c.clubes > 0 && <span className="muted small">{f("{n} clubes", { n: c.clubes })}</span>}</h2>
@@ -476,6 +478,13 @@ export const DIST_CSS = `
 .apito .dpost .drede.ig{background:#C13584} .apito .dpost .drede.fb{background:#1877F2}
 .apito .dpost .dtambem{font-size:11.5px;margin:4px 0 0} .apito .dpost .dtambem a{color:inherit}
 .apito .dcols{grid-auto-columns:minmax(260px,1fr)}
+/* no computador, as 22 associações em filas, sem nada escondido à direita (no telemóvel deslizam-se, uma por ecrã) */
+@media(min-width:641px){
+  .apito .dcols{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:34px 24px;overflow:visible}
+  .apito .dcols .col{padding:0;border-left:0}
+  .apito .dcols .colh{position:static}
+  .apito .dcols .ctitle{overflow-wrap:break-word}
+}
 .apito .dpost .dlink{display:block;color:inherit;text-decoration:none;margin-top:6px}
 .apito .dpost .dlink:hover .dtxt{text-decoration:underline}
 .apito .dpost .dimg{position:relative;display:block;aspect-ratio:1/1;max-height:240px;overflow:hidden;border-radius:8px;background:var(--raise);margin-bottom:6px}

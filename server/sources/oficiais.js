@@ -153,6 +153,11 @@ async function pedir(url, { lang = "pt", accept = "text/html,application/xhtml+x
   return { r: { url: r.url || url, headers: r.headers }, texto: json ? null : await lerTexto(r), json: json ? await r.json() : null };
 }
 
+// As pesquisas no Google News, por ordem: primeiro só as do último dia (só assim ele dá as mais recentes primeiro) e, sem
+// nada, a semana. Na primeira leitura de uma associação pedem-se logo as últimas três semanas: o servidor arranca sem nada
+// guardado e muitas passam dias sem publicar (com uma notícia de hoje, as da semana nunca chegavam a ser pedidas).
+export const pesquisasGoogle = (s, est = {}) => [].concat(s.google || []).flatMap((q) => (s.grupo === "af" && !est.semanas ? [`${q} when:${PRIMEIRA_DIAS}d`] : [`${q} when:1d`, `${q} when:7d`]));
+
 /* ───────── Páginas HTML ───────── */
 const GENERICO = /^(ver( mais| documento| not[ií]cia)?|ler( mais)?|saiba mais|read more|more|mais|download|descarregar|abrir|pdf|documento|clique aqui|leia mais|see more|en savoir plus|leggi( di pi[uù])?|weiterlesen|\d+(\.\d+)?\s*[km]b)$/i;
 const limpaTitulo = (t) => String(t || "")
@@ -405,25 +410,26 @@ const LEITORES = {
     return out;
   },
   // Google News: uma pesquisa ou várias (lista), experimentadas por ordem até uma trazer resultados
-  async google(s) {
+  async google(s, est = {}) {
     const loc = LOCALES[s.locale] || LOCALES[s.lang === "pt-br" ? "br" : s.lang] || LOCALES.pt;
     let erro = null;
-    // primeiro só as do último dia (o Google News dá as mais recentes primeiro só assim); sem nada, a semana
-    const pesquisas = [].concat(s.google || []).flatMap((q) => [`${q} when:1d`, `${q} when:7d`]);
-    for (const q of pesquisas) {
+    const semanas = s.grupo === "af" && !est.semanas;
+    for (const q of pesquisasGoogle(s, est)) {
       try {
         const feed = await readFeed(`${GOOGLE_BASE}?q=${encodeURIComponent(q)}&${loc}`, {});
-        const lista = (feed?.items || []).slice(0, 30).map((it) => {
+        const itens = feed?.items || [], data = (it) => Date.parse(it.isoDate || it.pubDate || "") || 0;
+        const lista = (semanas ? [...itens].sort((a, b) => data(b) - data(a)) : itens).slice(0, 30).map((it) => {
           const t = limpa(it.title);
           // o jornal e o site que publicaram (o elemento <source url="…">) — o endereço do item é o do Google News
           const fonte = it.source && typeof it.source === "object" ? it.source : { _: typeof it.source === "string" ? it.source : "" };
           const meio = String(fonte._ || "").trim() || t.match(/\s+-\s+([^-]+)$/)?.[1]?.trim() || undefined;
           return { titulo: t.replace(/\s+-\s+[^-]+$/, ""), url: it.link, ts: Date.parse(it.isoDate || it.pubDate || "") || null, dia: false, meio, site: fonte.$?.url || undefined };
         });
-        if (lista.length) return lista;
+        if (lista.length) { est.semanas = true; return lista; }
       } catch (e) { erro = e; }
     }
     if (erro) throw erro;
+    est.semanas = true;
     return [];
   },
 };
@@ -479,9 +485,24 @@ export const naoENoticia = (t) => {
 };
 const COMUNICADO = /comunicad|conselho de disciplina|disciplin|castig|san[cç][aã]o|sancion|processo|nomea[cç]|nota oficial|nota de pesar|esclarecimento|decis[aã]o|delibera|regulament|convocat[oó]ria|concurso|candidat|despacho|ac[oó]rd[aã]o|recurso|multa|interdi|inscri[cç]|licenciamento/i;
 
+// documentos que o Google News traz sem título («Untitled», «- Liga Portugal»)
+const SEM_TITULO = /^\W*$|^untitled\b|^[-–|]\s/i;
+// quem publicou, pelo nome que o Google News dá («afleiria.fpf.pt», «Associação de Futebol de Leiria»)
+const assocDoMeio = (x) => {
+  const h = x.site ? hostDe(x.site) : /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(x.meio || "") ? hostDe(x.meio) : "";
+  return (h && assocDoHost(h)) || associacaoDoTexto(x.meio || "");
+};
+
 export function arrumar(x, s = null) {
   const daFonte = s ? assocDe(s) : null;
-  if (x.grupo === "af") { x.assoc ||= daFonte || associacaoDoTexto(`${x.org} ${x.titulo}`) || undefined; return x; }
+  if (x.grupo === "af") {
+    x.assoc ||= daFonte || associacaoDoTexto(`${x.org} ${x.titulo}`) || undefined;
+    // pelo Google News, o que está no site da própria associação é dela (mesmo quando vem na pesquisa da imprensa), e é
+    // o título que diz se é um comunicado ou uma notícia: as duas fontes fazem lá a mesma pesquisa
+    if (x.via && x.assoc && (x.tipo !== "imprensa" || assocDoMeio(x) === x.assoc)) x.tipo = COMUNICADO.test(x.titulo || "") ? "comunicado" : "noticia";
+    if (x.via && SEM_TITULO.test(x.titulo || "")) x.fora = true;
+    return x;
+  }
   if (x.grupo === "pt") {
     const host = hostDe(x.site || (x.via ? (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(x.meio || "") ? x.meio : "") : x.url));
     const deAssoc = (host && assocDoHost(host)) || (x.meio && !NOME_OFICIAL.test(x.meio) ? associacaoDoTexto(x.meio) : null);
@@ -490,7 +511,7 @@ export function arrumar(x, s = null) {
     if (x.via) {
       const oficial = host ? SITES_OFICIAIS.test(host) : NOME_OFICIAL.test(x.meio || "");
       // pelo Google News também vêm páginas que não são notícias: lances e resumos dos jogos e fichas de jogadores
-      if (!oficial || naoENoticia(x.titulo)) x.fora = true; else delete x.fora;
+      if (!oficial || naoENoticia(x.titulo) || SEM_TITULO.test(x.titulo || "")) x.fora = true; else delete x.fora;
       // a pesquisa dos comunicados também apanha notícias: o que não tem cara de comunicado passa a notícia
       if (x.tipo === "comunicado" && !COMUNICADO.test(x.titulo || "")) x.tipo = "noticia";
     }
@@ -651,7 +672,8 @@ export function createOficiais({ broadcast = () => {}, log = () => {}, config = 
       } catch (e) {
         falhas++;
         Object.assign(est, { ok: false, erro: e.message, ultimo: Date.now() });
-        if (!google && s.google && (falhas >= 2 || e.vazio || [401, 403, 404, 410].includes(e.status))) {
+        // (os sites que costumam recusar o servidor, como os da FPF, passam logo à primeira falha)
+        if (!google && s.google && (falhas >= (bloqueado(host) ? 1 : 2) || e.vazio || [401, 403, 404, 410].includes(e.status))) {
           google = true;
           voltaAoSite = Date.now() + 30 * 60e3;
           est.modo = "Google News";
@@ -675,7 +697,8 @@ export function createOficiais({ broadcast = () => {}, log = () => {}, config = 
       setInterval(() => { const n = itens.length; itens = itens.filter((x) => Date.now() - x.ts < IDADE_MAX); if (itens.length !== n) sujo = true; }, 3600e3).unref();
     },
     // «Ligas e Federações»: tudo menos as associações (que estão nas Distritais)
-    lista: (limit = 1500) => itens.filter((x) => x.grupo !== "af").slice(0, limit),
+    // (sem o que ficou guardado de uma coluna que já não existe, como a do Brasil)
+    lista: (limit = 1500) => itens.filter((x) => x.grupo !== "af" && GRUPOS.some((g) => g.id === x.grupo)).slice(0, limit),
     grupos: () => GRUPOS.filter((g) => g.id !== "af"),
     // «Distritais»: notícias, comunicados e imprensa de cada associação (associação → entradas, da mais recente)
     daAssociacao: (assoc = null, limite = 60) => {

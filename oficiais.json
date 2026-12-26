@@ -37,11 +37,6 @@
    "pais": "it"
   },
   {
-   "id": "br",
-   "nome": "Brasil",
-   "pais": "br"
-  },
-  {
    "id": "int",
    "nome": "FIFA · UEFA · CONMEBOL",
    "pais": "un"
@@ -801,52 +796,6 @@
     "site:files.figc.it"
    ],
    "locale": "it"
-  },
-  {
-   "id": "cbf-noticias",
-   "org": "CBF",
-   "grupo": "br",
-   "tipo": "noticia",
-   "lang": "pt-br",
-   "leitor": "html",
-   "url": "https://www.cbf.com.br/noticias",
-   "link": "cbf\\.com\\.br/[a-z0-9/-]*noticias/[a-z0-9-]{8,}",
-   "google": "site:cbf.com.br",
-   "locale": "br"
-  },
-  {
-   "id": "cbf-futebol-brasileiro-noticias",
-   "org": "CBF",
-   "grupo": "br",
-   "tipo": "noticia",
-   "lang": "pt-br",
-   "leitor": "html",
-   "url": "https://www.cbf.com.br/futebol-brasileiro/noticias",
-   "link": "cbf\\.com\\.br/[a-z0-9/-]*noticias/[a-z0-9-]{8,}",
-   "google": "site:cbf.com.br",
-   "locale": "br"
-  },
-  {
-   "id": "cbf-selecao-brasileira-noticias",
-   "org": "CBF",
-   "grupo": "br",
-   "tipo": "noticia",
-   "lang": "pt-br",
-   "leitor": "html",
-   "url": "https://www.cbf.com.br/selecao-brasileira/noticias",
-   "link": "cbf\\.com\\.br/[a-z0-9/-]*noticias/[a-z0-9-]{8,}",
-   "google": "site:cbf.com.br",
-   "locale": "br"
-  },
-  {
-   "id": "cbf-media",
-   "org": "CBF",
-   "grupo": "br",
-   "tipo": "noticia",
-   "lang": "pt-br",
-   "leitor": "html",
-   "url": "https://cbf.media",
-   "link": "/p/[a-z0-9-]+-\\d{8}"
   },
   {
    "id": "fifa-noticias-pt",

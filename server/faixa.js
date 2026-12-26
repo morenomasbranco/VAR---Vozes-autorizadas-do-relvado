@@ -68,22 +68,29 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   });
 
   // (a ESPN arruma os jogos pela data americana, por isso começa-se no dia de há cinco horas)
+  const porDia = new Map(); // dia → jogos do quadro mundial
   async function lerMundo(agora = Date.now()) {
-    const novos = new Map();
-    for (const d of [0, 1, 2]) {
-      const dia = new Date(agora - 5 * H + d * 24 * H).toISOString().slice(0, 10).replace(/-/g, "");
-      for (const ev of (await ler(`${MUNDO}?dates=${dia}`)).events || []) {
+    const dias = [0, 1, 2].map((d) => new Date(agora - 5 * H + d * 24 * H).toISOString().slice(0, 10).replace(/-/g, ""));
+    let erro = null;
+    for (const dia of dias) {
+      const novos = new Map();
+      let eventos = null;
+      try { eventos = (await ler(`${MUNDO}?dates=${dia}`)).events || []; } catch (e) { erro = e; continue; } // (fica o que já havia desse dia)
+      for (const ev of eventos) {
         const m = normalizeEvent(ev);
         if (m.state !== "pre" || !m.start || !m.home || !m.away) continue;
         const [end, nome] = LIGAS_ESPN[String(ev.uid || "").match(/l:(\d+)/)?.[1]] || [null, null];
         novos.set(m.id, { id: `ag:${m.id}`, h: m.home, a: m.away, lh: m.homeLogo || null, la: m.awayLogo || null, comp: nome, mod: "futebol", inicio: m.start,
           pais: end ? paisDaLiga(`soccer/${end}`)?.replace(/^x-.*/, "") || (end.startsWith("uefa.") ? "eu" : "un") : null });
       }
+      porDia.set(dia, novos);
       if (!buscar) await sleep(1500);
     }
-    mundo = [...novos.values()];
-    Object.assign(estado, { mundo: mundo.length, lido: Date.now(), erro: null });
+    for (const d of porDia.keys()) if (!dias.includes(d)) porDia.delete(d);
+    mundo = [...new Map([...porDia.values()].flatMap((m) => [...m])).values()];
+    Object.assign(estado, { mundo: mundo.length, lido: erro ? estado.lido : Date.now(), erro: erro?.message || null });
     cache.clear();
+    if (erro) throw erro;
   }
 
   // o emblema de um clube pelo diretório da ESPN: só quando o nome é mesmo o dele («Benfica de Castelo Branco» não é o
@@ -182,10 +189,10 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   });
 
   async function start() {
-    await sleep(20e3);
-    for (;;) {
+    await sleep(40e3); // no primeiro minuto o servidor está a ler tudo ao mesmo tempo
+    for (let falhas = 0; ;) {
       let espera = RELER;
-      try { await lerMundo(); } catch (e) { estado.erro = e.message; espera = 10 * 60e3; log(`[Faixa] ${e.message}`); }
+      try { await lerMundo(); falhas = 0; } catch (e) { espera = Math.min(10, 2 ** falhas++) * 60e3; log(`[Faixa] ${e.message}`); }
       await sleep(espera);
     }
   }

@@ -5,18 +5,20 @@ on:
   push:
     branches-ignore: [main]
   workflow_dispatch:
+env:
+  SITE: https://p01--var--tdhb8zl9kmy6.code.run
+# em separado, ao mesmo tempo: as mais curtas dão a resposta sem esperar pela grande
 jobs:
   sonda:
     runs-on: ubuntu-latest
-    env:
-      SITE: https://p01--var--tdhb8zl9kmy6.code.run
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [jogos, associacoes, producao]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
-      - name: jogos de hoje e de amanhã
-        run: node scripts/sonda-jogos.js
-      - name: produção
-        run: node scripts/sonda-producao.js
+      - run: node scripts/sonda-${{ matrix.parte }}.js
