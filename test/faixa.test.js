@@ -88,3 +88,21 @@ test("grelha de televisão: a modalidade de cada marca e as equipas com o nome c
   assert.ok(n("Thunder", "Oklahoma City Thunder") >= 0.9 && n("Real Madrid", "Real Sociedad") <= 0.5 && n("", "Benfica") === 0);
   assert.equal(parseLinha("Santa Clara x Est. Amadora - 27/12 15:30 - SportTV 1", T0).inicio, em("27T15:30"));
 });
+
+test("faixa: se a ESPN falhar num dia, ficam os outros dias e o que já se sabia desse", async () => {
+  let falha = null;
+  const f = createFaixa({ agenda: { daEspn: () => [] }, zapping: () => [tv("Sheffield United", "Middlesbrough", "26T12:30", "SportTV 1"), tv("Kilmarnock", "Rangers", "27T17:45", "SportTV 1")], buscar: async (u) => {
+    if (falha && u.endsWith(falha)) throw new Error("timeout");
+    return { events: /1226$/.test(u) ? [evento("70", 3914, "Sheffield Utd", "Middlesbrough", "2026-12-26T12:30Z")] : /1227$/.test(u) ? [evento("72", 735, "Kilmarnock", "Rangers", "2026-12-27T17:45Z")] : [] };
+  } });
+  const provas = () => f.jogos(T0).jogos.map((j) => j.comp);
+  falha = "1227";
+  await assert.rejects(f.lerMundo(T0), /timeout/);
+  assert.deepEqual([provas(), f.estado().erro, f.estado().lido], [["Championship", "Futebol"], "timeout", null]);
+  falha = "1226";
+  await assert.rejects(f.lerMundo(T0), /timeout/);
+  assert.deepEqual(provas(), ["Championship", "Liga escocesa"]);
+  falha = null;
+  await f.lerMundo(T0);
+  assert.deepEqual([provas(), f.estado().erro], [["Championship", "Liga escocesa"], null]);
+});

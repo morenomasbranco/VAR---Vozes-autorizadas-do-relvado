@@ -28,6 +28,10 @@ for (const j of ["7d", "21d"]) {
   const n = await Promise.all(hosts.map(async (h) => { try { const x = await (await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(`site:${h} when:${j}`)}&hl=pt-PT&gl=PT&ceid=PT:pt-150`, { signal: AbortSignal.timeout(15000) })).text(); return `${h} ${(x.match(/<item>/g) || []).length}`; } catch (e) { return `${h} ${e.message}`; } }));
   console.log(j, "|", n.join(" · "));
 }
+for (const h of ["afleiria.fpf.pt", "afsetubal.fpf.pt", "afsantarem.fpf.pt", "afguarda.fpf.pt", "afaveiro.fpf.pt"]) {
+  const x = await (await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(`site:${h} when:21d`)}&hl=pt-PT&gl=PT&ceid=PT:pt-150`)).text();
+  for (const it of x.split("<item>").slice(1, 9)) console.log(h, "|", it.match(/<title>(.*?)<\/title>/)?.[1], "|", it.match(/<source[^>]*>.*?<\/source>/)?.[0], "|", it.match(/<pubDate>(.*?)</)?.[1]);
+}
 console.log("== em produção ==");
 const [d, est] = await Promise.all([json(`${SITE}/api/distritais`), json(`${SITE}/api/oficiais/estado`)]);
 for (const o of d.orgs) {

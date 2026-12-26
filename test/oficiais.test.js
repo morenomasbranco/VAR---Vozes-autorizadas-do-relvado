@@ -126,3 +126,21 @@ test("Ligas e Federações sem o Brasil, e as 22 associações com notícias, co
   const tem = new Set([...cfg.fontes.filter((f) => f.grupo === "af").map((f) => `${f.assoc || orgPorNome(f.org)?.key} ${f.tipo}`), ...fontesImprensa().map((f) => `${f.assoc} ${f.tipo}`)]);
   assert.deepEqual(ASSOCIACOES.flatMap((a) => ["noticia", "comunicado", "imprensa"].map((t) => `${a.key} ${t}`)).filter((k) => !tem.has(k)), []);
 });
+
+test("associações pelo Google News: três semanas na primeira leitura, e o título diz se é comunicado", async () => {
+  const { pesquisasGoogle, arrumar } = await import("../server/sources/oficiais.js");
+  const af = { grupo: "af", google: "site:afleiria.fpf.pt" };
+  assert.deepEqual(pesquisasGoogle(af, {}), ["site:afleiria.fpf.pt when:21d"]);
+  assert.deepEqual(pesquisasGoogle(af, { semanas: true }), ["site:afleiria.fpf.pt when:1d", "site:afleiria.fpf.pt when:7d"]);
+  assert.deepEqual(pesquisasGoogle({ grupo: "it", google: ["a", "b"] }), ["a when:1d", "a when:7d", "b when:1d", "b when:7d"]);
+  const x = (tipo, titulo, meio) => arrumar({ grupo: "af", assoc: "af-leiria", org: "AF Leiria", tipo, titulo, meio, via: "Google News" });
+  assert.equal(x("noticia", "Comunicado Oficial n.º 94", "afleiria.fpf.pt").tipo, "comunicado");
+  assert.equal(x("comunicado", "Seleção distrital sub-14 em estágio", "Associação de Futebol de Leiria").tipo, "noticia");
+  // o que a pesquisa da imprensa traz do site da própria associação é dela; o de outro jornal, ou de outra associação, não
+  assert.equal(x("imprensa", "Seleção distrital sub-14 em estágio", "Associação de Futebol de Leiria").tipo, "noticia");
+  assert.equal(x("imprensa", "Mapa de castigos", "afleiria.fpf.pt").tipo, "comunicado");
+  assert.equal(x("imprensa", "Castigos na distrital de Leiria", "Região de Leiria").tipo, "imprensa");
+  assert.equal(x("imprensa", "AF Leiria e AF Porto em estágio", "AF Porto").tipo, "imprensa");
+  assert.deepEqual(["Untitled", "- AF Leiria", "Sub-14 em estágio"].map((t) => !!x("noticia", t, "afleiria.fpf.pt").fora), [true, true, false]);
+  assert.equal(arrumar({ grupo: "pt", org: "Liga Portugal", tipo: "noticia", titulo: "- Liga Portugal", meio: "Liga Portugal", via: "Google News" }).fora, true);
+});
