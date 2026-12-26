@@ -1,5 +1,7 @@
-// Sonda dos jogos de hoje e de amanhã no site em produção: a agenda, a grelha de televisão e o quadro mundial da ESPN.
+// Sonda dos jogos de hoje e de amanhã no site em produção: a agenda, a grelha de televisão e as ligas da ESPN da faixa.
 // Uso: SITE=https://o-teu-site node scripts/sonda-jogos.js
+import { TELEVISAO } from "../server/faixa.js";
+
 const SITE = (process.env.SITE || "http://localhost:3001").replace(/\/$/, "");
 const json = async (u) => { const r = await fetch(u, { signal: AbortSignal.timeout(30000), headers: { Accept: "application/json" } }); if (!r.ok) throw new Error(`respondeu ${r.status}`); return r.json(); };
 const tentar = async (nome, f) => { try { await f(); } catch (e) { console.log(`${nome}: erro`, e.message); } };
@@ -30,17 +32,14 @@ await tentar("zapping", async () => {
   console.log("== televisão, 48 h ==", l.length);
   for (const x of l) console.log(quando(x.inicio), "|", x.casa, "-", x.fora, "|", x.qualificador || "", "|", x.canal);
 });
-for (const d of [0, 1]) await tentar("ESPN", async () => {
-  const dia = new Date(Date.now() + d * 86400e3).toISOString().slice(0, 10).replace(/-/g, "");
-  const u = `https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${dia}`;
-  const t = await (await fetch(u)).text(), e = JSON.parse(t).events || [];
-  console.log(`== ESPN, mundo, ${dia} ==`, e.length, "jogos,", Math.round(t.length / 1024), "KB");
-  for (const x of e.slice(0, 90)) console.log(x.date, "|", x.shortName || x.name, "|", x.league?.name || x.season?.slug, "|", x.competitions?.[0]?.competitors?.[0]?.team?.logo ? "logo" : "sem logo", "|", x.uid);
-  if (!d && e[0]) console.log("chaves:", Object.keys(e[0]).join(","), JSON.stringify(e[0].season), JSON.stringify(e[0].competitions?.[0]).slice(0, 700));
-});
-// (só quando se pede: LIGAS_ESPN=1) o número, o nome e o endereço de todas as competições de futebol da ESPN, para ligas-espn.json
-if (process.env.LIGAS_ESPN) await tentar("ligas da ESPN", async () => {
-  const CORE = "https://sports.core.api.espn.com/v2/sports/soccer/leagues";
-  const slugs = ((await json(`${CORE}?limit=1000`)).items || []).map((x) => x.$ref?.match(/\/leagues\/([^?/]+)/)?.[1]).filter(Boolean);
-  for (let i = 0; i < slugs.length; i += 12) await Promise.all(slugs.slice(i, i + 12).map((x) => tentar(x, async () => { const l = await json(`${CORE}/${x}`); console.log("LIGA", l.id, "|", l.slug, "|", l.name, "|", l.isTournament ? "taça" : ""); })));
+await tentar("ESPN", async () => {
+  const dia = (d) => new Date(Date.now() - 5 * 3600e3 + d * 86400e3).toISOString().slice(0, 10).replace(/-/g, "");
+  const l = await Promise.all(TELEVISAO.map(async ([end]) => {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${end}/scoreboard?dates=${dia(0)}-${dia(2)}`, { signal: AbortSignal.timeout(20000) }), t = await r.text();
+      return `${end} ${r.status} ${JSON.parse(t).events?.length ?? "—"} jogos ${Math.round(t.length / 1024)} KB ${Date.now() - t0} ms`;
+    } catch (e) { return `${end} ${e.message}`; }
+  }));
+  console.log("== ESPN, liga a liga ==\n" + l.join("\n"));
 });

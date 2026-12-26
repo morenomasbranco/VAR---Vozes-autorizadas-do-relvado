@@ -1,19 +1,36 @@
 // A faixa do topo do site: os jogos que ainda vão começar hoje e os de amanhã (dias de Lisboa), com a hora, os emblemas, a
 // competição e o canal. Os que já começaram saem daqui e aparecem nos «Jogos a decorrer». Junta quatro sítios:
 // - a agenda da ESPN (as ligas do ligas.json) e os jogos de Portugal (server/pt), que o site já tem;
-// - o quadro mundial da ESPN dos três dias seguintes, lido de três em três horas: dá a competição e os emblemas aos jogos
-//   da televisão que não são das ligas do site (o Championship, a liga escocesa, a Champions asiática…);
+// - outras ligas da ESPN (TELEVISAO), lidas de três em três horas: dão a competição e os emblemas aos jogos da televisão que
+//   não são das ligas do site (o Championship, a liga escocesa, a Champions asiática…);
 // - a grelha de televisão do zerozero, que diz o canal.
 // Entram os jogos com transmissão e, mesmo sem ela, os das ligas de futebol que o site segue e os das provas nacionais de
 // Portugal. Os das distritais vêm à parte (distritais()), para a secção delas.
-import fs from "node:fs";
 import { norm, slug, sleep, formatador } from "./util.js";
 import { normalizeEvent } from "./sources/espn.js";
 import { palavras, simil, notaEquipa, modDaMarca } from "./sources/zapping.js";
 import { paisDaLiga } from "./teams.js";
 
-const MUNDO = `${process.env.ESPN_BASE || "https://site.api.espn.com/apis/site/v2/sports"}/soccer/all/scoreboard`;
-const LIGAS_ESPN = JSON.parse(fs.readFileSync(new URL("./sources/ligas-espn.json", import.meta.url), "utf8")); // número → [endereço, nome]
+const ESPN = `${process.env.ESPN_BASE || "https://site.api.espn.com/apis/site/v2/sports"}/soccer`;
+// as provas que costumam dar na televisão em Portugal e que não estão no ligas.json (endereço na ESPN, nome). Uma a uma: o
+// quadro com o mundo inteiro (/soccer/all) tem quase 1 MB e nunca chegava a tempo ao servidor
+export const TELEVISAO = [
+  ["eng.2", "Championship"], ["eng.3", "League One"], ["eng.fa", "Taça de Inglaterra"], ["eng.league_cup", "Taça da Liga inglesa"],
+  ["eng.w.1", "Liga inglesa feminina"], ["sco.1", "Liga escocesa"], ["sco.tennents", "Taça da Escócia"], ["sco.cis", "Taça da Liga escocesa"],
+  ["esp.2", "LaLiga 2"], ["esp.copa_del_rey", "Taça do Rei"], ["esp.w.1", "Liga F"], ["ita.2", "Serie B"], ["ita.coppa_italia", "Taça de Itália"],
+  ["ger.2", "2. Bundesliga"], ["ger.dfb_pokal", "Taça da Alemanha"], ["fra.2", "Ligue 2"], ["fra.coupe_de_france", "Taça de França"],
+  ["ned.cup", "Taça dos Países Baixos"], ["bel.1", "Liga belga"], ["gre.1", "Liga grega"], ["aut.1", "Liga austríaca"],
+  ["den.1", "Liga dinamarquesa"], ["arg.1", "Liga argentina"], ["mex.1", "Liga MX"], ["bra.2", "Série B do Brasil"],
+  ["bra.copa_do_brazil", "Taça do Brasil"], ["bra.camp.paulista", "Campeonato Paulista"], ["bra.camp.carioca", "Campeonato Carioca"],
+  ["conmebol.libertadores", "Taça Libertadores"], ["conmebol.sudamericana", "Taça Sul-Americana"], ["conmebol.recopa", "Recopa Sul-Americana"],
+  ["conmebol.america", "Copa América"], ["usa.nwsl", "NWSL"], ["ksa.kings.cup", "Taça do Rei saudita"], ["afc.champions", "Champions asiática"],
+  ["afc.cup", "Champions asiática 2"], ["afc.asian.cup", "Taça Asiática"], ["caf.champions", "Champions africana"], ["caf.nations", "CAN"],
+  ["fifa.intercontinental_cup", "Taça Intercontinental"], ["fifa.cwc", "Mundial de Clubes"], ["fifa.world", "Mundial"],
+  ["fifa.wwc", "Mundial feminino"], ["fifa.worldq.conmebol", "Mundial (qualificação)"], ["uefa.champions_qual", "Liga dos Campeões (qualificação)"],
+  ["uefa.europa_qual", "Liga Europa (qualificação)"], ["uefa.europa.conf_qual", "Liga Conferência (qualificação)"], ["uefa.euro", "Europeu"],
+  ["uefa.euroq", "Europeu (qualificação)"], ["uefa.euro_u21", "Europeu Sub-21"], ["uefa.weuro", "Europeu feminino"],
+  ["uefa.w.nations", "Liga das Nações feminina"], ["club.friendly", "Particular"],
+];
 const RELER = 3 * 3600e3;
 const CACHE = 60e3;
 const POR_DIA = 120; // jogos por dia, no máximo (num domingo há centenas nas distritais)
@@ -58,8 +75,8 @@ export function provaCurta(comp) {
 }
 
 export function createFaixa({ agenda, zapping = () => [], portugal = () => [], diretos = () => [], emblemas = null, logoPt = () => null, log = () => {}, buscar = null } = {}) {
-  let mundo = []; // jogos por começar do quadro mundial da ESPN
-  const estado = { mundo: 0, lido: null, erro: null };
+  let outras = []; // jogos por começar das ligas TELEVISAO
+  const estado = { jogos: 0, lido: null, falhadas: [], erro: null };
   const cache = new Map();
   const ler = buscar || (async (url) => {
     const r = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(25000) });
@@ -68,29 +85,26 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   });
 
   // (a ESPN arruma os jogos pela data americana, por isso começa-se no dia de há cinco horas)
-  const porDia = new Map(); // dia → jogos do quadro mundial
-  async function lerMundo(agora = Date.now()) {
-    const dias = [0, 1, 2].map((d) => new Date(agora - 5 * H + d * 24 * H).toISOString().slice(0, 10).replace(/-/g, ""));
+  // Devolve as ligas que falharam: dessas fica o que já se sabia, e volta-se a pedi-las daí a pouco
+  const porLiga = new Map(); // liga → jogos por começar
+  async function lerLigas(agora = Date.now(), ligas = TELEVISAO) {
+    const dia = (d) => new Date(agora - 5 * H + d * 24 * H).toISOString().slice(0, 10).replace(/-/g, "");
+    const falhadas = [];
     let erro = null;
-    for (const dia of dias) {
-      const novos = new Map();
-      let eventos = null;
-      try { eventos = (await ler(`${MUNDO}?dates=${dia}`)).events || []; } catch (e) { erro = e; continue; } // (fica o que já havia desse dia)
-      for (const ev of eventos) {
-        const m = normalizeEvent(ev);
-        if (m.state !== "pre" || !m.start || !m.home || !m.away) continue;
-        const [end, nome] = LIGAS_ESPN[String(ev.uid || "").match(/l:(\d+)/)?.[1]] || [null, null];
-        novos.set(m.id, { id: `ag:${m.id}`, h: m.home, a: m.away, lh: m.homeLogo || null, la: m.awayLogo || null, comp: nome, mod: "futebol", inicio: m.start,
-          pais: end ? paisDaLiga(`soccer/${end}`)?.replace(/^x-.*/, "") || (end.startsWith("uefa.") ? "eu" : "un") : null });
-      }
-      porDia.set(dia, novos);
-      if (!buscar) await sleep(1500);
+    for (const liga of ligas) {
+      const [end, nome] = liga;
+      try {
+        const eventos = (await ler(`${ESPN}/${end}/scoreboard?dates=${dia(0)}-${dia(2)}`)).events || [];
+        const pais = paisDaLiga(`soccer/${end}`)?.replace(/^x-.*/, "") || (end.startsWith("uefa.") ? "eu" : "un");
+        porLiga.set(end, eventos.map(normalizeEvent).filter((m) => m.state === "pre" && m.start && m.home && m.away)
+          .map((m) => ({ id: `ag:${m.id}`, h: m.home, a: m.away, lh: m.homeLogo || null, la: m.awayLogo || null, comp: nome, mod: "futebol", inicio: m.start, pais })));
+      } catch (e) { falhadas.push(liga); erro = e.message; }
+      if (!buscar) await sleep(700);
     }
-    for (const d of porDia.keys()) if (!dias.includes(d)) porDia.delete(d);
-    mundo = [...new Map([...porDia.values()].flatMap((m) => [...m])).values()];
-    Object.assign(estado, { mundo: mundo.length, lido: erro ? estado.lido : Date.now(), erro: erro?.message || null });
+    outras = [...porLiga.values()].flat();
+    Object.assign(estado, { jogos: outras.length, lido: Date.now(), falhadas: falhadas.map((l) => l[0]), erro });
     cache.clear();
-    if (erro) throw erro;
+    return falhadas;
   }
 
   // o emblema de um clube pelo diretório da ESPN: só quando o nome é mesmo o dele («Benfica de Castelo Branco» não é o
@@ -157,7 +171,7 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
       lista.push({ ...j, segue: !!nac, ...(nac?.[1] ? { liga: slug(nac[1]) } : {}) });
     }
     const ids = new Set(lista.map((j) => j.id));
-    for (const j of entra(mundo)) if (!ids.has(j.id)) lista.push({ ...j, segue: false });
+    for (const j of entra(outras)) if (!ids.has(j.id)) lista.push({ ...j, segue: false });
     for (const t of zapping()) {
       const mod = modDaMarca(t.qualificador) || (/^(fem|jun|juv|inic|sub|s\d|rev)/.test(norm(t.qualificador)) ? "futebol" : `outra:${norm(t.qualificador)}`);
       const x = { id: `tv:${norm(t.casa)}|${norm(t.fora)}|${t.inicio}`, h: t.casa, a: t.fora, comp: null, marca: t.qualificador, mod, pais: null, inicio: t.inicio };
@@ -190,11 +204,13 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
 
   async function start() {
     await sleep(40e3); // no primeiro minuto o servidor está a ler tudo ao mesmo tempo
-    for (let falhas = 0; ;) {
-      let espera = RELER;
-      try { await lerMundo(); falhas = 0; } catch (e) { espera = Math.min(10, 2 ** falhas++) * 60e3; log(`[Faixa] ${e.message}`); }
-      await sleep(espera);
+    for (let ligas = TELEVISAO, n = 0; ;) {
+      ligas = await lerLigas(Date.now(), ligas);
+      if (ligas.length) log(`[Faixa] ${ligas.length} ligas da ESPN por ler: ${estado.erro}`);
+      if (ligas.length && n < 5) { await sleep(2 ** n++ * 60e3); continue; } // só as que falharam: 1, 2, 4… minutos
+      await sleep(RELER);
+      ligas = TELEVISAO; n = 0;
     }
   }
-  return { jogos, distritais, lerMundo, start, estado: () => ({ ...estado }) };
+  return { jogos, distritais, lerLigas, start, estado: () => ({ ...estado }) };
 }
