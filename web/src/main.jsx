@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { passagem } from "./passar.js";
 
 // Tradução do browser (Google Tradutor): o tradutor troca os textos da página por elementos seus, e o React,
 // ao atualizar a página de segundo em segundo, tentava mexer em nós que já lá não estavam e a página rebentava.
@@ -17,4 +18,5 @@ if (typeof Node === "function" && Node.prototype) {
   };
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+// «/passar» no link antigo leva as preferências para o novo (passar.js)
+passagem().then((saiu) => { if (!saiu) createRoot(document.getElementById("root")).render(<App />); });
