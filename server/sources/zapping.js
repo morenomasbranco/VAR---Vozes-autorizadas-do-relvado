@@ -62,6 +62,15 @@ export function similPalavras(A, B) {
   return iguais / Math.max(A.length, B.length);
 }
 
+// quanto se parecem duas equipas, aceitando também o nome curto dentro do comprido («Thunder» e «Oklahoma City Thunder»):
+// serve quando se exigem as duas equipas do jogo e uma hora parecida
+export function notaEquipa(A, B) {
+  const [menor, maior] = A.length <= B.length ? [A, B] : [B, A];
+  const dentro = menor.length > 0 && menor.some((x) => x.length >= 3)
+    && menor.every((x) => maior.some((y) => x === y || (x.length >= 3 && y.length >= 3 && (x.startsWith(y) || y.startsWith(x)))));
+  return dentro ? Math.max(0.9, similPalavras(A, B)) : similPalavras(A, B);
+}
+
 // hora de Lisboa → instante real, com o fuso do dia em causa (verão ou inverno)
 function deLisboa(y, mes, dia, h, min) {
   const palpite = Date.UTC(y, mes - 1, dia, h, min);
@@ -94,12 +103,14 @@ export function parseLinha(titulo, agora = Date.now()) {
 
 // modalidade indicada entre parênteses no Zapping → modalidade dos cartões de resultados
 const MODS = { basket: "basquetebol", basquetebol: "basquetebol", andebol: "andebol", futsal: "futsal", hoquei: "hoquei_patins", volei: "voleibol", voleibol: "voleibol" };
-const modCompativel = (qualificador, mod) => {
-  if (!qualificador) return !mod || mod === null; // sem parênteses: futebol de onze masculino
-  const primeira = norm(qualificador).split(/[\s(]/)[0];
-  const dada = MODS[primeira];
-  return dada ? dada === mod : false; // escalões e femininos não entram nos cartões de resultados
+export const modDaMarca = (qualificador) => {
+  if (!qualificador) return "futebol"; // sem parênteses: futebol de onze masculino
+  const q = norm(qualificador);
+  if (/^fut\S* americano/.test(q)) return "futebol_americano";
+  if (/^hoquei (no|em|sobre) gelo/.test(q)) return "hoquei_gelo";
+  return MODS[q.split(/[\s(]/)[0]] || null; // escalões e femininos não entram nos cartões de resultados
 };
+const modCompativel = (qualificador, mod) => modDaMarca(qualificador) === (mod || "futebol");
 
 export function createZapping({ log = () => {} } = {}) {
   const jogos = new Map(); // casa|fora|hora → transmissão
@@ -158,12 +169,13 @@ export function createZapping({ log = () => {} } = {}) {
   function find(casa, fora, ts = Date.now(), mod = null) {
     let melhor = null;
     let melhorNota = 0;
+    const pc = palavras(casa), pf = palavras(fora);
     for (const t of jogos.values()) {
       if (!modCompativel(t.qualificador, mod || null)) continue; // andebol, futsal, femininos e escalões só entram no cartão da mesma modalidade
       const dif = Math.abs(t.inicio - ts);
       if (dif > JANELA) continue;
-      const nc = simil(t.casa, casa);
-      const nf = simil(t.fora, fora);
+      const nc = notaEquipa(palavras(t.casa), pc);
+      const nf = notaEquipa(palavras(t.fora), pf);
       // cada equipa tem de se parecer, e o par no conjunto tem de ser convincente: como se exigem
       // as duas, um limiar mais baixo não engana (o Sporting e o Sp. Braga têm adversários diferentes)
       if (nc < 0.5 || nf < 0.5 || nc + nf < 1.3) continue;

@@ -3,6 +3,7 @@ import { PT_CSS } from "./Portugal.jsx";
 import { LANGS, LinguaCtx, useLingua, frase, lerLingua, guardarLingua } from "./linguas.js";
 import { criarTradutor } from "./tradutor.js";
 import { nomeFixo, pedacos } from "./nomes-fixos.js";
+import Proximos, { PROX_CSS } from "./Proximos.jsx";
 import Distritais, { DIST_CSS, daBase, ehDistrital, naEscolha, lerEscolha, guardarEscolha, AO_VIVO as emDiretoPt } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
 const Glossario = lazy(() => import("./Glossario.jsx"));
@@ -551,6 +552,8 @@ const parNota = (h1, a1, h2, a2) => {
   const ok = (p) => p[0] >= 0.5 && p[1] >= 0.5 && p[0] + p[1] >= 1.3;
   return Math.max(ok(d) ? d[0] + d[1] : 0, ok(t) ? t[0] + t[1] : 0);
 };
+// quanto dura, mais ou menos, um jogo que está a dar na televisão (em minutos), pela marca que a grelha traz
+const duracaoTv = (q) => (!q ? 120 : /americano/i.test(q) ? 200 : /gelo/i.test(q) ? 160 : /basq|basket/i.test(q) ? 140 : /futsal|andebol|h[oó]quei|v[oó]lei/i.test(q) ? 105 : 120);
 const tvDaGrelha = (sc, zapping, ts) => {
   let melhor = null, nota = 0;
   for (const z of zapping) {
@@ -2227,8 +2230,17 @@ export default function App() {
   }, [ptJogos, distEscolha, query]);
   // jogos a decorrer, para a página inicial
   const aoVivo = useMemo(() => [...games.filter((it) => isLive(it.score, it.upd || it.ts, now) && !daBaseItem(it)), ...jogosBase], [games, now, jogosBase]);
-  // próximas transmissões na televisão portuguesa, quando não há jogos a decorrer
-  const proximasTv = useMemo(() => zapping.filter((z) => z.inicio > now - 15 * 60000).slice(0, 10), [zapping, now]);
+  // jogos que estão a dar na televisão e de que o site não tem o resultado (modalidades, jovens…): aparecem também nos
+  // «Jogos a decorrer», só com a hora a que começaram e o canal. (Os que ainda vão começar estão na faixa do topo)
+  const tvAgora = useMemo(() => {
+    const agora = minuto * 60000;
+    const q = query.trim().toLowerCase();
+    const parecidas = (x, y) => eqSimil(x, y) > 0;
+    const temos = [...jogosTodos, ...jogosBase, ...(ptJogos ? [...ptJogos.values()].map((j) => ({ ts: j.inicio || j.lidoEm, score: { h: j.casa, a: j.fora } })) : [])];
+    return zapping.filter((z) => z.inicio <= agora && agora - z.inicio < duracaoTv(z.qualificador) * 60000)
+      .filter((z) => !q || `${z.casa} ${z.fora}`.toLowerCase().includes(q))
+      .filter((z) => !temos.some((it) => Math.abs((it.upd || it.ts) - z.inicio) < 5 * 3600e3 && parecidas(it.score.h, z.casa) && parecidas(it.score.a, z.fora)));
+  }, [zapping, minuto, query, jogosTodos, jogosBase, ptJogos]);
 
   const videosVis = useMemo(() => videos.filter((v) => vFiltro === "all" || v.category === vFiltro || (vFiltro === "cards" && v.category === "red"))
     .filter((v) => !query.trim() || `${v.title} ${v.player || ""} ${v.teams?.home || ""} ${v.teams?.away || ""}`.toLowerCase().includes(query.trim().toLowerCase())),
@@ -2594,7 +2606,9 @@ export default function App() {
   return (
     <LinguaCtx.Provider value={lingua}>
     <div className="apito" data-theme={theme}>
-      <style>{CSS + PT_CSS + DIST_CSS}</style>
+      <style>{CSS + PT_CSS + DIST_CSS + PROX_CSS}</style>
+      {/* os jogos que ainda vão começar hoje e os de amanhã; na secção Distritais, os das distritais */}
+      <Proximos API={API} distritais={section === "distritais"} escolha={distEscolha} ligasOn={ligasOn} theme={theme} lang={lang} minuto={minuto} Flag={Flag} Tv={Tv} />
 
       <header className="hdr">
         <div className="wrap">
@@ -2703,7 +2717,7 @@ export default function App() {
             {section === "destaque" ? (
               <>
                 <section className="livebar jv" aria-label={ui.liveNow}>
-                  {aoVivo.length > 0 && (
+                  {(aoVivo.length > 0 || tvAgora.length > 0) && (
                     <div className="livehead">
                       <span className="pulse"><i />{ui.liveNow}</span>
                     </div>
@@ -2767,10 +2781,10 @@ export default function App() {
                               </button>
                             </li>
                           )}
-                          {aoVivo.length === 0 && proximasTv.map((z) => (
+                          {tvAgora.map((z) => (
                             <li key={`${z.casa}|${z.fora}|${z.inicio}`}>
                               <div className="lcard next">
-                                <span className="lcomp">{new Date(z.inicio).toLocaleString(ui.locale, { weekday: "short", hour: "2-digit", minute: "2-digit" })}{z.qualificador ? ` · ${z.qualificador}` : ""}</span>
+                                <span className="lcomp">{f("Desde as {hora}", { hora: new Date(z.inicio).toLocaleTimeString(ui.locale, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }) })}{z.qualificador ? ` · ${z.qualificador}` : ""}</span>
                                 <span className="lrow"><span className="lteam" translate="no">{z.casa}</span></span>
                                 <span className="lrow"><span className="lteam" translate="no">{z.fora}</span></span>
                                 <span className="lfoot"><Tv tv={z} /></span>
@@ -2780,7 +2794,7 @@ export default function App() {
                         </ul>
                         {/* 2) uma só grelha de vídeos, do mais recente para o mais antigo, que se ajusta à largura do ecrã */}
                         {!sel ? (
-                          (blocos.lista.length || blocos.semJogo.length || proximasTv.length ? null : <p className="cempty jvhint">{ui.noLive}</p>)
+                          (blocos.lista.length || blocos.semJogo.length || tvAgora.length ? null : <p className="cempty jvhint">{ui.noLive}</p>)
                         ) : (
                           <>
                             <ul className="vlist jvgrid" aria-live="polite">

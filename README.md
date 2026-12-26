@@ -153,6 +153,8 @@ npm start
 
 O servidor entrega o site e a API na porta 3001. Tem de estar sempre ligado, por isso serve um computador teu, um Raspberry Pi ou uma máquina virtual gratuita, como a Always Free da Oracle Cloud. Se quiseres o site no Netlify (plano gratuito), o `netlify.toml` já está preparado: cria no Netlify a variável `VITE_API_URL` com o endereço do servidor e põe o endereço do site em `ALLOWED_ORIGIN` no `.env` do servidor.
 
+**Faixa dos próximos jogos.** No topo de todas as secções, os jogos que ainda vão começar hoje e os de amanhã, com a hora, os emblemas, a competição e o canal (`server/faixa.js`, `/api/jogos/proximos`). Entram os jogos com transmissão e, mesmo sem ela, os das ligas de futebol do `ligas.json` e das provas nacionais. Na secção Distritais mostra os da associação e da competição escolhidas (`?distritais=1&org=af-…&comp=…`). Quando um jogo começa, passa para os «Jogos a decorrer».
+
 **Link do Vercel.** A página também pode estar no Vercel (`verifiedactionreports.vercel.app`): o `vercel.json` publica só a página e os dados vêm deste servidor, que tem de continuar ligado. O servidor só aceita os endereços de `server/enderecos.js`; para juntar outro, põe-no em `ALLOWED_ORIGIN`. Se o endereço do servidor mudar, muda-o no `vercel.json`.
 
 ## Nesta semana

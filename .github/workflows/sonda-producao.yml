@@ -18,7 +18,5 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: jogos de hoje e de amanhã
         run: node scripts/sonda-jogos.js
-        env:
-          LIGAS_ESPN: "1"
       - name: produção
         run: node scripts/sonda-producao.js
