@@ -16,5 +16,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit --no-fund
+      - name: jogos de hoje e de amanhã
+        run: node scripts/sonda-jogos.js
       - name: produção
         run: node scripts/sonda-producao.js

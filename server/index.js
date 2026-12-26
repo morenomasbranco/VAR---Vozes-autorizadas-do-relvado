@@ -34,6 +34,7 @@ import { estadoIA } from "./ia.js";
 import { createCuriosidades } from "./curiosidades.js";
 import { createCenarios } from "./cenarios.js";
 import { createAgenda } from "./agenda.js";
+import { createFaixa } from "./faixa.js";
 import { createAtualidade } from "./atualidade.js";
 import { createImagens } from "./imagens.js";
 import { createPortugal } from "./pt/index.js";
@@ -556,7 +557,14 @@ const responder = (res, p) => p.then((d) => res.json(d)).catch((e) => { if (!res
 app.get("/api/ia/estado", (req, res) => res.json(estadoIA()));
 // os jogos por realizar nos próximos dias (ESPN, Portugal e a grelha das transmissões)
 const agenda = createAgenda({ ligas: LIGAS, portugal: portugal.proximos, zapping: zapping.all, log });
-app.get("/api/glossario/jogos", (req, res) => res.json(agenda.lista().slice(0, 1500)));
+// (sem os emblemas e os números internos, que só servem à faixa do topo)
+app.get("/api/glossario/jogos", (req, res) => res.json(agenda.lista().slice(0, 1500).map(({ lh, la, org, compId, compNome, ...j }) => j)));
+// a faixa do topo: os jogos que ainda vão começar hoje e os de amanhã (?distritais=1&org=af-…&comp=… → os das distritais)
+const faixa = createFaixa({ agenda, zapping: zapping.all, portugal: portugal.proximos, diretos: portugal.diretos, emblemas: teams, logoPt: portugal.logoDe, log });
+app.get("/api/jogos/proximos", (req, res) => {
+  const texto = (x) => (typeof x === "string" && x ? x.slice(0, 120) : null);
+  res.json(req.query.distritais ? faixa.distritais({ org: texto(req.query.org), comp: texto(req.query.comp) }) : { ...faixa.jogos(), estado: faixa.estado() });
+});
 app.get("/api/glossario/jogos/estado", (req, res) => res.json(agenda.estado()));
 // Curiosidades do jogo escolhido. Primeiro as dos dados: do resumo da ESPN (o jogo é de uma liga que a ESPN acompanha:
 // procura-se o cartão dele, ou o jogo na agenda, para saber o número na ESPN) ou do que o site tem de Portugal; a
@@ -674,3 +682,4 @@ teams.load(espnLeagues).then(() => {
 if (HISTORIAS) setTimeout(() => stories.backfill(espnLeagues), 15000); // depois de as fontes arrancarem
 portugal.start();
 agenda.start();
+faixa.start();

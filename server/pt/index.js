@@ -827,7 +827,7 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
       const af = String(comp.org || "").startsWith("af-");
       return {
         id: `ag:${j.id}`, h: j.casa, a: j.fora, comp: af && ORG[comp.org]?.nome ? `${comp.nome} (${ORG[comp.org].nome})` : comp.nome, mod: comp.mod || "futebol", pais: "pt",
-        inicio: j.inicio, semHora: !!j.semHora, distrital: af,
+        inicio: j.inicio, semHora: !!j.semHora, distrital: af, org: comp.org, compId: comp.id, compNome: comp.nome, lh: j.logoCasa || null, la: j.logoFora || null,
       };
     });
   }
@@ -1248,5 +1248,5 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
   // grupos para o filtro de ligas do site (uma entrada por organizador)
   const ligasSite = () => ORGS.map((o) => ({ key: `pt-${o.key}`, nome: `Portugal · ${o.nome}`, nome_en: `Portugal · ${o.nome}`, pais: "pt", grupo: "pt" }));
 
-  return { start, rotas, externo, evidencia, alvos, leitor, ligasSite, estado, infoJogo, proximos, _st: st, _jornadaAtual: jornadaAtual, _registarJogo: registarJogo, _upsertComp: upsertComp, _serieDe: serieDe, _tabela: tabela, _guardarPesquisa: guardarPesquisa };
+  return { start, rotas, externo, evidencia, alvos, leitor, ligasSite, estado, infoJogo, proximos, logoDe, diretos: () => youtube.diretos().aSeguir, _st: st, _jornadaAtual: jornadaAtual, _registarJogo: registarJogo, _upsertComp: upsertComp, _serieDe: serieDe, _tabela: tabela, _guardarPesquisa: guardarPesquisa };
 }

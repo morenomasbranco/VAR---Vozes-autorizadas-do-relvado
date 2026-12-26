@@ -6,17 +6,13 @@
 // - a grelha do Zapping do zerozero: os jogos com transmissão que os outros dois não têm (modalidades, por exemplo).
 import { norm, sleep } from "./util.js";
 import { normalizeEvent, scoreboardUrl } from "./sources/espn.js";
-import { palavras, similPalavras } from "./sources/zapping.js";
+import { palavras, similPalavras, modDaMarca } from "./sources/zapping.js";
 import { reconhecerClube } from "../web/src/glossario/jogo.js";
 
 const DIAS = 7;
 const RELER = 6 * 3600e3;
 const CACHE = 2 * 60e3;
 const ymd = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
-// a modalidade entre parênteses no Zapping («Benfica (Andebol)») → a do site; as que não estão aqui (escalões,
-// femininos) ficam de fora
-const MOD_TV = { basket: "basquetebol", basquetebol: "basquetebol", andebol: "andebol", futsal: "futsal", hoquei: "hoquei_patins", volei: "voleibol", voleibol: "voleibol" };
-const modDoZapping = (q) => (q ? MOD_TV[norm(q).split(/[\s(]/)[0]] || null : "futebol");
 // o «escolher à mão» usa os nomes das modalidades do glossário
 const MOD_SITE = { basquete: "basquetebol", hoquei: "hoquei_patins" };
 // a mesma equipa: quase as mesmas palavras, ou o mesmo clube do glossário («Sport Lisboa e Benfica» é o «Benfica»; as
@@ -76,7 +72,7 @@ export function createAgenda({ ligas = [], portugal = () => [], zapping = () => 
     if (m.state !== "pre" || !m.start || m.start < agora - 15 * 60e3 || !m.home || !m.away) { espn.delete(m.id); return; }
     if (lg.so && !lg.so.some((t) => norm(m.home) === norm(t) || norm(m.away) === norm(t))) return;
     espn.set(m.id, {
-      id: `ag:${m.id}`, h: m.home, a: m.away, comp: lg.nome, mod: lg.mod || "futebol", pais: lg.bandeira || null, inicio: m.start,
+      id: `ag:${m.id}`, h: m.home, a: m.away, comp: lg.nome, mod: lg.mod || "futebol", pais: lg.bandeira || null, inicio: m.start, lh: m.homeLogo || null, la: m.awayLogo || null,
       ...(lg.espn && /^\d+$/.test(m.id) ? { espn: { slug: lg.espn, id: m.id } } : {}),
     });
   }
@@ -110,7 +106,7 @@ export function createAgenda({ ligas = [], portugal = () => [], zapping = () => 
     const repetido = (j, janela) => out.some((x) => x.mod === j.mod && Math.abs(x.inicio - j.inicio) <= janela && mesmo(x, j.h, j.a));
     for (const j of portugal(DIAS, agora)) if (!repetido(j, j.semHora ? 24 * 3600e3 : 3 * 3600e3)) out.push(j);
     for (const t of zapping()) {
-      const mod = modDoZapping(t.qualificador);
+      const mod = modDaMarca(t.qualificador); // (os escalões e os femininos, sem modalidade do site, ficam de fora)
       if (!mod || !t.inicio || t.inicio < agora || t.inicio > agora + DIAS * 86400e3) continue;
       const j = { id: `tv:${norm(t.casa)}|${norm(t.fora)}|${t.inicio}`, h: t.casa, a: t.fora, comp: null, mod, pais: null, inicio: t.inicio };
       if (!repetido(j, 3 * 3600e3)) out.push(j);
@@ -135,5 +131,7 @@ export function createAgenda({ ligas = [], portugal = () => [], zapping = () => 
       await sleep(RELER);
     }
   }
-  return { ver, lerSemana, lista, achar, start, estado: () => ({ ...estado, espn: espn.size }) };
+  // só os da ESPN, com os emblemas (para a faixa do topo)
+  const daEspn = () => [...espn.values()];
+  return { ver, lerSemana, lista, achar, daEspn, start, estado: () => ({ ...estado, espn: espn.size }) };
 }

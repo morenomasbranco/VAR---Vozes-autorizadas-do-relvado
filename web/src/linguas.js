@@ -17,6 +17,17 @@ export const guardarLingua = (l) => { try { localStorage.setItem(CHAVE, l); } ca
 
 // [português, inglês, espanhol, francês, italiano, alemão]; {n}, {hora}, {fonte}… são trocados pelo valor
 const LISTA = [
+  // a faixa do topo, com os próximos jogos
+  ["Próximos jogos", "Upcoming matches", "Próximos partidos", "Prochains matchs", "Prossime partite", "Nächste Spiele"],
+  ["Próximos jogos das distritais", "Upcoming district matches", "Próximos partidos de las distritales", "Prochains matchs de district", "Prossime partite distrettuali", "Nächste Spiele der Distriktligen"],
+  ["Hoje", "Today", "Hoy", "Aujourd'hui", "Oggi", "Heute"],
+  ["Amanhã", "Tomorrow", "Mañana", "Demain", "Domani", "Morgen"],
+  ["Sem hora", "Time TBC", "Sin hora", "Heure à confirmer", "Orario da definire", "Uhrzeit offen"],
+  ["Jogos anteriores", "Earlier matches", "Partidos anteriores", "Matchs précédents", "Partite precedenti", "Frühere Spiele"],
+  ["Jogos seguintes", "Later matches", "Partidos siguientes", "Matchs suivants", "Partite successive", "Spätere Spiele"],
+  ["Sem jogos das distritais marcados para hoje e amanhã.", "No district matches scheduled for today or tomorrow.", "No hay partidos de las distritales programados para hoy ni mañana.", "Aucun match de district prévu aujourd'hui ni demain.", "Nessuna partita distrettuale in programma oggi e domani.", "Keine Spiele der Distriktligen für heute und morgen angesetzt."],
+  ["Mais {n} jogos: escolhe a associação", "{n} more matches: choose the association", "{n} partidos más: elige la asociación", "{n} matchs de plus : choisis l'association", "Altre {n} partite: scegli l'associazione", "{n} weitere Spiele: Verband auswählen"],
+  ["Desde as {hora}", "Since {hora}", "Desde las {hora}", "Depuis {hora}", "Dalle {hora}", "Seit {hora}"],
   // Ronda pela atualidade
   ["Ver mais {n} jogo em direto", "See {n} more live match", "Ver {n} partido más en directo", "Voir {n} autre match en direct", "Vedi altra {n} partita in diretta", "{n} weiteres Live-Spiel ansehen"],
   ["Ver mais {n} jogos em direto", "See {n} more live matches", "Ver {n} partidos más en directo", "Voir {n} autres matchs en direct", "Vedi altre {n} partite in diretta", "{n} weitere Live-Spiele ansehen"],
