@@ -51,7 +51,10 @@ test("distritais: sem hora não é «a decorrer»; a pesquisa na web só põe em
   assert.equal(vSem.porConfirmar, false);
   // uma data sem hora não apaga a hora conhecida do mesmo dia
   const comHora = pt._registarJogo(comp, serie, 5, { fpfId: "h1", casa: "AD Fachense", fora: "Atlético dos Arcos", inicio: agora - 20 * 60e3, semHora: false }, "fpf");
-  pt._registarJogo(comp, serie, 5, { casa: "AD Fachense", fora: "Atlético dos Arcos", inicio: comHora.inicio - 15 * 60e3, semHora: true, estado: "agendado" }, "web");
+  // (15 minutos antes ou, se isso já fosse a véspera em Lisboa, 15 minutos depois)
+  const dia = (ts) => new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Lisbon" });
+  const outraHora = [-15, 15].map((m) => comHora.inicio + m * 60e3).find((ts) => dia(ts) === dia(comHora.inicio));
+  pt._registarJogo(comp, serie, 5, { casa: "AD Fachense", fora: "Atlético dos Arcos", inicio: outraHora, semHora: true, estado: "agendado" }, "web");
   assert.equal(pt._st.jogos[comHora.id].inicio, comHora.inicio);
   assert.equal(pt._st.jogos[comHora.id].semHora, false);
 
