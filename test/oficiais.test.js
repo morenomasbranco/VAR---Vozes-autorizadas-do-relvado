@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { dataDe, instante, lerEmbutido, lerLista, fusoDe } from "../server/sources/oficiais.js";
 
 test("oficiais: horas no fuso da fonte (Itália não é Lisboa)", () => {

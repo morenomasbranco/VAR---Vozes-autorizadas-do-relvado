@@ -17,16 +17,6 @@ await tentar("faixa", async () => {
     console.log("emblemas:", urls.length, "vistos,", maus.length, "não abrem", maus.slice(0, 8).join(" ; "));
   }
 });
-await tentar("associações", async () => {
-  const d = await json(`${SITE}/api/distritais`), est = await json(`${SITE}/api/oficiais/estado`);
-  const fontes = Array.isArray(est) ? est : est.fontes || [];
-  console.log("== associações ==", d.orgs.length);
-  for (const o of d.orgs) {
-    const l = d.noticias?.[o.key] || [], n = {};
-    for (const x of l) n[x.tipo] = (n[x.tipo] || 0) + 1;
-    console.log(o.nome, "|", JSON.stringify(n), "| posts", (d.posts?.[o.key] || []).length, "| última", l[0] ? quando(l[0].ts) : "—", "|", fontes.filter((f) => f.org === o.nome).map((f) => `${f.id}: ${JSON.stringify({ ...f, id: undefined, org: undefined, tipo: undefined, grupo: undefined, url: undefined }).slice(0, 200)}`).join(" · "));
-  }
-});
 await tentar("agenda", async () => {
   const l = (await json(`${SITE}/api/glossario/jogos`)).filter((x) => x.inicio < fim);
   const n = {};
