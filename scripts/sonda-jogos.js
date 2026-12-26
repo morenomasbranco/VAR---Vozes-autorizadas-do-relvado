@@ -32,3 +32,12 @@ for (const d of [0, 1]) await tentar("ESPN", async () => {
   for (const x of e.slice(0, 90)) console.log(x.date, "|", x.shortName || x.name, "|", x.league?.name || x.season?.slug, "|", x.competitions?.[0]?.competitors?.[0]?.team?.logo ? "logo" : "sem logo", "|", x.uid);
   if (!d && e[0]) console.log("chaves:", Object.keys(e[0]).join(","), JSON.stringify(e[0].season), JSON.stringify(e[0].competitions?.[0]).slice(0, 700));
 });
+// o nome de cada competição a partir do número que vem no uid («l:3914») e se os emblemas abrem noutro site
+for (const id of (process.env.LIGAS_ESPN || "700,3914,735,3901,3931,3902,3906,3922,4005").split(",")) await tentar(`liga ${id}`, async () => {
+  const l = await json(`https://sports.core.api.espn.com/v2/sports/soccer/leagues/${id}`);
+  console.log("liga", id, "|", l.slug, "|", l.name, "|", l.displayName, "|", l.shortName, "|", l.abbreviation);
+});
+for (const u of ["https://a.espncdn.com/i/teamlogos/soccer/500/367.png", "https://a.espncdn.com/i/teamlogos/soccer/500-dark/367.png", "https://a.espncdn.com/i/teamlogos/soccer/500-dark/256.png", "https://a.espncdn.com/i/teamlogos/nba/500-dark/min.png", "https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500/367.png&h=48&w=48", "https://a.espncdn.com/combiner/i?img=/i/teamlogos/soccer/500-dark/367.png&h=48&w=48", "https://api.sofascore.app/api/v1/team/3006/image", "https://img.sofascore.com/api/v1/team/3006/image", `${SITE}/api/distritais/logo?nome=Gondomar%20SC`]) {
+  const r = await fetch(u, { headers: { Referer: "https://verifiedactionreports.vercel.app/", "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15" }, signal: AbortSignal.timeout(15000) }).catch((e) => ({ status: e.message, headers: new Headers(), arrayBuffer: async () => [] }));
+  console.log("imagem", r.status, r.headers.get("content-type"), (await r.arrayBuffer()).byteLength ?? 0, u);
+}
