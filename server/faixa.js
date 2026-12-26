@@ -8,6 +8,7 @@
 // Portugal. Os das distritais vêm à parte (distritais()), para a secção delas.
 import { norm, slug, sleep, formatador } from "./util.js";
 import { normalizeEvent } from "./sources/espn.js";
+import { diasComJogos } from "./agenda.js";
 import { palavras, simil, notaEquipa, modDaMarca } from "./sources/zapping.js";
 import { paisDaLiga } from "./teams.js";
 
@@ -94,9 +95,14 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
     for (const liga of ligas) {
       const [end, nome] = liga;
       try {
-        const eventos = (await ler(`${ESPN}/${end}/scoreboard?dates=${dia(0)}-${dia(2)}`)).events || [];
+        // como na agenda: o calendário da liga diz os dias com jogos, e pedem-se só esses (a ESPN não aceita vários de uma vez)
+        const quadro = await ler(`${ESPN}/${end}/scoreboard`), eventos = new Map((quadro.events || []).map((e) => [e.id, e]));
+        for (const d of diasComJogos(quadro, dia(0), dia(2))) {
+          if (!buscar) await sleep(400);
+          for (const e of (await ler(`${ESPN}/${end}/scoreboard?dates=${d}`)).events || []) eventos.set(e.id, e);
+        }
         const pais = paisDaLiga(`soccer/${end}`)?.replace(/^x-.*/, "") || (end.startsWith("uefa.") ? "eu" : "un");
-        porLiga.set(end, eventos.map(normalizeEvent).filter((m) => m.state === "pre" && m.start && m.home && m.away)
+        porLiga.set(end, [...eventos.values()].map(normalizeEvent).filter((m) => m.state === "pre" && m.start && m.start < agora + 72 * H && m.home && m.away)
           .map((m) => ({ id: `ag:${m.id}`, h: m.home, a: m.away, lh: m.homeLogo || null, la: m.awayLogo || null, comp: nome, mod: "futebol", inicio: m.start, pais })));
       } catch (e) { falhadas.push(liga); erro = e.message; }
       if (!buscar) await sleep(700);

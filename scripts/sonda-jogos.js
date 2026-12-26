@@ -1,6 +1,6 @@
 // Sonda dos jogos de hoje e de amanhã no site em produção: a agenda, a grelha de televisão e as ligas da ESPN da faixa.
 // Uso: SITE=https://o-teu-site node scripts/sonda-jogos.js
-import { TELEVISAO } from "../server/faixa.js";
+import { createFaixa } from "../server/faixa.js";
 
 const SITE = (process.env.SITE || "http://localhost:3001").replace(/\/$/, "");
 const json = async (u) => { const r = await fetch(u, { signal: AbortSignal.timeout(30000), headers: { Accept: "application/json" } }); if (!r.ok) throw new Error(`respondeu ${r.status}`); return r.json(); };
@@ -32,14 +32,18 @@ await tentar("zapping", async () => {
   console.log("== televisão, 48 h ==", l.length);
   for (const x of l) console.log(quando(x.inicio), "|", x.casa, "-", x.fora, "|", x.qualificador || "", "|", x.canal);
 });
+// o mesmo código da faixa, a ler as ligas da televisão a partir daqui
 await tentar("ESPN", async () => {
-  const dia = (d) => new Date(Date.now() - 5 * 3600e3 + d * 86400e3).toISOString().slice(0, 10).replace(/-/g, "");
-  const l = await Promise.all(TELEVISAO.map(async ([end]) => {
-    const t0 = Date.now();
-    try {
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${end}/scoreboard?dates=${dia(0)}-${dia(2)}`, { signal: AbortSignal.timeout(20000) }), t = await r.text();
-      return `${end} ${r.status} ${JSON.parse(t).events?.length ?? "—"} jogos ${Math.round(t.length / 1024)} KB ${Date.now() - t0} ms`;
-    } catch (e) { return `${end} ${e.message}`; }
-  }));
-  console.log("== ESPN, liga a liga ==\n" + l.join("\n"));
+  let n = 0, kb = 0;
+  const t0 = Date.now(), conta = {};
+  const f = createFaixa({ agenda: { daEspn: () => [] }, buscar: async (u) => {
+    const r = await fetch(u, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) }), t = await r.text();
+    n++; kb = Math.max(kb, t.length / 1024);
+    if (!r.ok) throw new Error(`respondeu ${r.status}`);
+    const j = JSON.parse(t), liga = u.match(/soccer\/([^/]+)/)[1];
+    if (/dates=/.test(u)) conta[liga] = (conta[liga] || 0) + (j.events || []).length;
+    return j;
+  } });
+  await f.lerLigas();
+  console.log("== ligas da ESPN, daqui ==", n, "pedidos,", Date.now() - t0, "ms, a maior resposta", Math.round(kb), "KB", JSON.stringify(f.estado()), "\njogos em três dias:", JSON.stringify(conta));
 });

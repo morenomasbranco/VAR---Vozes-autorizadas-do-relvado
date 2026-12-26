@@ -10,7 +10,13 @@ const espn = (id, h, a, comp, s, mod = "futebol") => ({ id: `ag:${id}`, h, a, co
 const tv = (casa, fora, s, canal, qualificador = null) => ({ casa, fora, inicio: em(s), canal, nome: canal, logo: null, cor: null, qualificador });
 const pt = (id, h, a, comp, s, x = {}) => ({ id: `ag:${id}`, h, a, comp, compNome: comp, mod: "futebol", pais: "pt", inicio: em(s), lh: null, la: null, ...x });
 const evento = (id, liga, h, a, data, state = "pre") => ({ id, liga, date: data, status: { type: { state } }, competitions: [{ competitors: [{ homeAway: "home", team: { displayName: h, logo: `https://a.espncdn.com/i/teamlogos/soccer/500/${id}1.png` } }, { homeAway: "away", team: { displayName: a, logo: `https://a.espncdn.com/i/teamlogos/soccer/500/${id}2.png` } }] }] });
-const faixaCom = (o) => createFaixa({ agenda: { daEspn: () => o.espn || [] }, zapping: () => o.tv || [], portugal: () => o.pt || [], diretos: () => o.yt || [], emblemas: o.emblemas, logoPt: o.logoPt, buscar: async (u) => ({ events: (o.outras || []).filter((e) => u.includes(`/soccer/${e.liga}/scoreboard?dates=20261225-20261227`)) }) });
+// a ESPN a fingir: sem data, só o calendário da liga; com data, os jogos desse dia
+const espnDe = (eventos, pedidos = []) => async (u) => {
+  pedidos.push(u.replace(/^.*\/soccer\//, ""));
+  const [, liga, dia] = u.match(/\/soccer\/([^/]+)\/scoreboard(?:\?dates=(\d{8}))?$/), l = eventos.filter((e) => e.liga === liga);
+  return dia ? { events: l.filter((e) => e.date.slice(0, 10).replace(/-/g, "") === dia) } : { leagues: [{ calendar: l.map((e) => e.date) }], events: [] };
+};
+const faixaCom = (o) => createFaixa({ agenda: { daEspn: () => o.espn || [] }, zapping: () => o.tv || [], portugal: () => o.pt || [], diretos: () => o.yt || [], emblemas: o.emblemas, logoPt: o.logoPt, buscar: espnDe(o.outras || []) });
 const ver = (r) => r.jogos.map((j) => `${j.h} - ${j.a} | ${j.comp} | ${j.tv?.canal || "—"}`);
 
 test("faixa: junta o canal a cada jogo, mesmo com os nomes escritos de outra maneira", async () => {
@@ -90,20 +96,20 @@ test("grelha de televisão: a modalidade de cada marca e as equipas com o nome c
 });
 
 test("faixa: se uma liga da ESPN falhar, as outras ficam, e volta a pedir-se só essa", async () => {
-  const pedidos = [];
+  const pedidos = [], espn = espnDe([evento("70", "eng.2", "Sheffield Utd", "Middlesbrough", "2026-12-26T12:30Z"), evento("71", "eng.2", "Leeds", "Hull", "2027-01-02T15:00Z"), evento("72", "sco.1", "Kilmarnock", "Rangers", "2026-12-26T17:45Z")], pedidos);
   let falha = "sco.1";
   const f = createFaixa({ agenda: { daEspn: () => [] }, zapping: () => [tv("Sheffield United", "Middlesbrough", "26T12:30", "SportTV 1"), tv("Kilmarnock", "Rangers", "26T17:45", "SportTV 1")], buscar: async (u) => {
-    pedidos.push(u);
     if (falha && u.includes(`/${falha}/`)) throw new Error("timeout");
-    return { events: [evento("70", "eng.2", "Sheffield Utd", "Middlesbrough", "2026-12-26T12:30Z"), evento("72", "sco.1", "Kilmarnock", "Rangers", "2026-12-26T17:45Z")].filter((e) => u.includes(`/${e.liga}/`)) };
+    return espn(u);
   } });
   const provas = () => f.jogos(T0).jogos.map((j) => j.comp);
   const falhadas = await f.lerLigas(T0);
-  assert.equal(pedidos.length, TELEVISAO.length);
+  assert.deepEqual([pedidos.length, pedidos.filter((u) => /eng\.2/.test(u))], [TELEVISAO.length, ["eng.2/scoreboard", "eng.2/scoreboard?dates=20261226"]]); // só o dia com jogos
   assert.deepEqual([falhadas.map((l) => l[0]), provas(), f.estado().falhadas], [["sco.1"], ["Championship", "Futebol"], ["sco.1"]]);
   falha = null;
+  pedidos.length = 0;
   assert.deepEqual(await f.lerLigas(T0, falhadas), []);
-  assert.deepEqual([pedidos.length, provas(), f.estado().erro], [TELEVISAO.length + 1, ["Championship", "Liga escocesa"], null]);
+  assert.deepEqual([pedidos, provas(), f.estado().erro], [["sco.1/scoreboard", "sco.1/scoreboard?dates=20261226"], ["Championship", "Liga escocesa"], null]);
   falha = "eng.2"; // uma falha não apaga o que já se sabia
   await f.lerLigas(T0);
   assert.deepEqual(provas(), ["Championship", "Liga escocesa"]);
