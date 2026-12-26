@@ -930,8 +930,8 @@ function FontesLinks({ it, lang, srcPais, nome, pais, ui }) {
   return (
     <div className="fontes" onClick={(e) => e.stopPropagation()}>
       {todas.map((f) => (f.url
-        ? <a key={f.key} className={`flink ${f.first ? "first" : ""}`} href={f.url} target="_blank" rel="noreferrer" title={f.url}><Flag code={f.pais} lang={lang} />{f.name}<ExternalLink size={11} /></a>
-        : <span key={f.key} className={`flink off ${f.first ? "first" : ""}`} title={ui.noPost}><Flag code={f.pais} lang={lang} />{f.name}</span>))}
+        ? <a key={f.key} className={`flink ${f.first ? "first" : ""}`} href={f.url} target="_blank" rel="noreferrer" title={f.url}><Flag code={f.pais} lang={lang} /><span className="fnome">{f.name}</span><ExternalLink size={11} /></a>
+        : <span key={f.key} className={`flink off ${f.first ? "first" : ""}`} title={ui.noPost}><Flag code={f.pais} lang={lang} /><span className="fnome">{f.name}</span></span>))}
     </div>
   );
 }
@@ -1234,6 +1234,15 @@ const CSS = `
 .apito .cacts .textbtn{padding:2px 3px}
 .apito .cacts .textbtn:last-child,.apito .cacts a.textbtn{margin-left:auto}
 .apito .cempty{font-size:13px;color:var(--muted);padding:6px 0}
+/* Ronda pela atualidade: as sete colunas cabem todas à vista a partir dos 1240 px (antes, o «Resto do Mundo» ficava
+   escondido à direita); em janelas mais estreitas mantêm uma largura que se leia, e desliza-se */
+@media(min-width:1240px){
+  .apito .ronda .cols{grid-auto-columns:minmax(0,1fr)}
+  .apito .ronda .col{padding:0 10px}
+  .apito .ronda .col:first-child{padding-left:0} .apito .ronda .col:last-child{padding-right:0}
+  .apito .ronda .ctitle{overflow-wrap:break-word}
+}
+@media(min-width:1240px) and (max-width:1500px){.apito .ronda .col{padding:0 8px} .apito .ronda .ctitle{font-size:15px} .apito .ronda .colh{font-size:16px}}
 @media(max-width:640px){.apito .cols{grid-auto-columns:minmax(84vw,1fr);scroll-snap-type:x mandatory}.apito .col{scroll-snap-align:start}}
 /* faixa horizontal de vídeos, por cima das notícias */
 .apito .vbar{margin:22px 0 18px}
@@ -1383,7 +1392,9 @@ const CSS = `
 .apito .flink:hover{border-color:var(--ink)}
 .apito .flink.first{border-color:var(--accent)}
 .apito .flink.off{opacity:.6}
-.apito .flink .flag{width:14px;height:10px}
+.apito .flink .flag{width:14px;height:10px;flex:none}
+/* um nome de fonte comprido encurta-se, em vez de sair da coluna */
+.apito .flink{max-width:100%;min-width:0} .apito .flink .fnome{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .apito .flink svg{flex:none}
 .apito .conf svg{opacity:.7}
 /* nome do site: volta à página inicial */
 .apito .brandbtn{display:inline-flex;align-items:center;gap:10px;text-align:left}
