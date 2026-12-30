@@ -72,7 +72,7 @@ export function notaEquipa(A, B) {
 }
 
 // hora de Lisboa → instante real, com o fuso do dia em causa (verão ou inverno)
-function deLisboa(y, mes, dia, h, min) {
+export function deLisboa(y, mes, dia, h, min) {
   const palpite = Date.UTC(y, mes - 1, dia, h, min);
   const fuso = formatador("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
   const m = fuso.match(/GMT([+-])(\d{2}):(\d{2})/);

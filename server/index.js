@@ -35,6 +35,7 @@ import { createCuriosidades } from "./curiosidades.js";
 import { createCenarios } from "./cenarios.js";
 import { createAgenda } from "./agenda.js";
 import { createFaixa } from "./faixa.js";
+import { createModalidades } from "./sources/modalidades.js";
 import { createAtualidade } from "./atualidade.js";
 import { createImagens } from "./imagens.js";
 import { createPortugal } from "./pt/index.js";
@@ -560,11 +561,18 @@ const agenda = createAgenda({ ligas: LIGAS, portugal: portugal.proximos, zapping
 // (sem os emblemas e os números internos, que só servem à faixa do topo)
 app.get("/api/glossario/jogos", (req, res) => res.json(agenda.lista().slice(0, 1500).map(({ lh, la, org, compId, compNome, ...j }) => j)));
 // a faixa do topo: os jogos que ainda vão começar hoje e os de amanhã (?distritais=1&org=af-…&comp=… → os das distritais)
-const faixa = createFaixa({ agenda, zapping: zapping.all, portugal: portugal.proximos, diretos: portugal.diretos, emblemas: teams, logoPt: portugal.logoDe, log });
+// (?clube=porto|benfica|sporting → os do clube nos próximos sete dias; ?modalidades=1 → as modalidades de hoje e de amanhã)
+const modalidades = createModalidades({ log });
+const faixa = createFaixa({ agenda, zapping: zapping.all, portugal: portugal.proximos, diretos: portugal.diretos, modalidades, emblemas: teams, logoPt: portugal.logoDe, log });
 app.get("/api/jogos/proximos", (req, res) => {
   const texto = (x) => (typeof x === "string" && x ? x.slice(0, 120) : null);
-  res.json(req.query.distritais ? faixa.distritais({ org: texto(req.query.org), comp: texto(req.query.comp) }) : { ...faixa.jogos(), estado: faixa.estado() });
+  if (req.query.distritais) return res.json(faixa.distritais({ org: texto(req.query.org), comp: texto(req.query.comp) }));
+  if (["porto", "benfica", "sporting"].includes(req.query.clube)) return res.json(faixa.clube(req.query.clube));
+  if (req.query.modalidades) return res.json({ ...faixa.modalidades(), estado: modalidades.estado() });
+  res.json({ ...faixa.jogos(), estado: faixa.estado() });
 });
+// os que já começaram e de que o site não tem o resultado em direto: os da televisão e os das modalidades
+app.get("/api/jogos/agora", (req, res) => res.json(faixa.agora()));
 app.get("/api/glossario/jogos/estado", (req, res) => res.json(agenda.estado()));
 // Curiosidades do jogo escolhido. Primeiro as dos dados: do resumo da ESPN (o jogo é de uma liga que a ESPN acompanha:
 // procura-se o cartão dele, ou o jogo na agenda, para saber o número na ESPN) ou do que o site tem de Portugal; a
@@ -683,3 +691,4 @@ if (HISTORIAS) setTimeout(() => stories.backfill(espnLeagues), 15000); // depois
 portugal.start();
 agenda.start();
 faixa.start();
+modalidades.start();
