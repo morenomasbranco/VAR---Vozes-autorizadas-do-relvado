@@ -5,8 +5,12 @@ import { horaMarcada } from "../server/pt/index.js";
 import { aosBocados, clubeDe, createModalidades, lerResultados, nomeEquipa, provaLimpa } from "../server/sources/modalidades.js";
 
 const T0 = Date.parse("2026-12-26T01:40Z");
-const evento = (uid, ini, nome, cats) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:${ini}\r\nLOCATION:Via Futebol Clube do Porto\\, Porto\\, Por\r\n tugal\r\nSUMMARY:${nome}\r\nCATEGORIES:${cats}\r\nEND:VEVENT\r\n`;
-const PORTO = `BEGIN:VCALENDAR\r\n${evento("a", "20261229T200000Z", "FC Porto vs CA Queluz", "basquetebol")}${evento("b", "20261228T100000Z", "Campanha - Dia de Jogo", "fcporto,museufcporto")}${evento("c", "20261227T140000Z", "AFS vs FC Porto B", "futebol,FUTEBOLB")}${evento("d", "20260919T140000Z", "UD Oliveirense vs FC Porto", "basquetebol")}${evento("e", "20261230T150000Z", "FC Porto vs CD Feirense", "futebol,SUB17FEMININO")}${evento("f", "20261230T110000Z", "AD Taboeira vs FC Porto", "futebol,sub15")}${evento("g", "20270102T190000Z", "Nun'Álvares B vs FC \r\n Porto", "futsal")}END:VCALENDAR`;
+const evento = (id, start_date, title, tags, prova, canal, has_hour = "1") => ({ id, type: "2", title, start_date, end_date: null, has_hour, category: { id: "4", name: "x" }, tags, broadcaster: canal ? { id: "1", type: "1", name: canal } : null, extra: { competition_name: prova, tickets_url: null } });
+const PORTO = {
+  "2026-12": [evento("4868", "2026-12-29 20:00:00", "FC Porto vs CA Queluz", ["basquetebol"], "Liga Portuguesa de Basquetebol", "Porto Canal"), { ...evento("2291", "2026-12-28 10:00:00", "Campanha - Dia de Jogo", ["fcporto", "museufcporto"]), type: "1", extra: null },
+    evento("c", "2026-12-27 14:00:00", "AFS vs FC Porto B", ["futebol", "FUTEBOLB"], "II Liga"), evento("d", "2026-12-05 15:00:00", "Sporting CP vs FC Porto", ["basquetebol"], "Liga"), evento("e", "2026-12-30 15:00:00", "FC Porto vs CD Feirense", ["futebol", "SUB17FEMININO"], null), evento("f", "2026-12-30 11:00:00", "AD Taboeira vs FC Porto", ["futebol", "sub15"], "x")],
+  "2027-01": [evento("g", "2027-01-02 00:00:00", "Nun'Álvares B vs FC Porto", ["futsal"], "III Divisão", null, "0"), evento("h", "2027-01-20 19:00:00", "FC Porto vs Longe", ["andebol"], "x")],
+};
 const BENFICA = `<div class="agenda-day-item empty " data-year="2026" data-full="2026-12-28T00:00:00"></div><div class="agenda-day-item  " data-full="2026-12-29T00:00:00"><div class="agenda-event-item" data-id="dp:match:1" data-sport-id="x"> <p class="hour"> 20h45 </p> <div class="channels visible-xs"> <img src="https://media.slbenfica.pt/-/media/benficadp/images/CanaisTV/BTV-2026" /> </div> <p class="match ">SL Benfica vs Sporting CP</p> <p class="competition">Liga Portugal 26/27 - Jornada 16 (M)</p> <p class="sport">Futebol</p> </div>
 <div class="agenda-event-item" data-id="dp:match:2"> <p class="hour"> 21h00 </p> <p class="match ">AD Sanjoanense vs SL Benfica</p> <p class="competition">Campeonato Nacional Liga Feminina | 26/27 - Jornada 13 (F)</p> <p class="sport">H&#243;quei em Patins</p> </div></div>
 <div class="agenda-day-item  " data-full="2026-09-29T00:00:00"><div class="agenda-event-item" data-id="dp:match:3"> <p class="hour"> 20h45 </p> <p class="match ">SL Benfica vs Antigo</p> <p class="competition">Liga</p> <p class="sport">Futebol</p> </div></div>`;
@@ -26,7 +30,8 @@ const pedidos = [];
 const site = (falha = null) => async (u, o) => {
   pedidos.push(`${o?.method || "GET"} ${u}`);
   if (falha && falha.test(u)) throw new Error("timeout");
-  const r = [[/fcporto\.ics/, PORTO], [/slbenfica/, BENFICA], [/\/\/sporting\.pt/, SPORTING], [/fpb\.pt\/calendario/, FPB], [/competicao=11445/, JSON.stringify({ result: ['<div class="day-wrapper x"><h3 class="date">30 DEZ 2026</h3>', jogoFpb(2, "Sporting CP", "GDRAR REMAX Évora", "15H30", "Liga Betclic Feminina"), "</div>"], hasmore: true })], [/get_more_days/, '{"result":[],"hasmore":false}'], [/getAgendaJogosFAP/, FPA], [/MainHome/, FPV0], [/CompetitionMatches\.aspx\?ID=145/, FPV1], [/hoqueipatins\.pt\/agenda/, HP1], [/admin-ajax\.php$/, HP2]].find(([re]) => re.test(u));
+  const mes = u.match(/fcporto\.pt\/v2\/calendars\/(\d{4}-\d\d)\/occurrences/)?.[1];
+  const r = [[/api\.app\.fcporto/, JSON.stringify({ data: PORTO[mes] || [] })], [/slbenfica/, BENFICA], [/\/\/sporting\.pt/, SPORTING], [/fpb\.pt\/calendario/, FPB], [/competicao=11445/, JSON.stringify({ result: ['<div class="day-wrapper x"><h3 class="date">30 DEZ 2026</h3>', jogoFpb(2, "Sporting CP", "GDRAR REMAX Évora", "15H30", "Liga Betclic Feminina"), "</div>"], hasmore: true })], [/get_more_days/, '{"result":[],"hasmore":false}'], [/getAgendaJogosFAP/, FPA], [/MainHome/, FPV0], [/CompetitionMatches\.aspx\?ID=145/, FPV1], [/hoqueipatins\.pt\/agenda/, HP1], [/admin-ajax\.php$/, HP2]].find(([re]) => re.test(u));
   return r ? new Response(r[1]) : new Response("", { status: 404 });
 };
 const criar = (falha) => createModalidades({ buscar: site(falha), esperar: async () => {} });
@@ -35,7 +40,8 @@ const ver = (m, fonte) => m.jogos().filter((j) => j.id.startsWith(`${fonte}:`)).
 test("modalidades: lê as agendas dos clubes e das federações, só com os jogos da próxima semana", async () => {
   const m = criar();
   assert.deepEqual(await m.ler(undefined, T0), []);
-  assert.deepEqual(ver(m, "fcp"), ["12-29T20:00 FC Porto - CA Queluz | basquetebol | null | Basquetebol | —", "12-27T14:00 AFS - FC Porto B | futebol | null | Futebol | —", "12-30T15:00 FC Porto - CD Feirense | futebol | null | Futebol feminino Sub-17 | —", "01-02T19:00 Nun'Álvares B - FC Porto | futsal | null | Futsal | —"]);
+  assert.deepEqual(ver(m, "fcp"), ["12-29T20:00 FC Porto - CA Queluz | basquetebol | Liga Portuguesa de Basquetebol | Basquetebol | Porto Canal", "12-27T14:00 AFS - FC Porto B | futebol | II Liga | Futebol | —", "12-30T15:00 FC Porto - CD Feirense | futebol | null | Futebol feminino Sub-17 | —", "01-02T15:00 Nun'Álvares B - FC Porto | futsal | III Divisão | Futsal | —"]);
+  assert.deepEqual(m.jogos().filter((j) => j.semHora).map((j) => j.id), ["fcp:g"]);
   assert.deepEqual(ver(m, "slb"), ["12-29T20:45 SL Benfica - Sporting CP | futebol | Liga Portugal | Futebol | BTV", "12-29T21:00 AD Sanjoanense - SL Benfica | hoquei_patins | Campeonato Nacional Liga Feminina | Hóquei em patins feminino | —"]);
   assert.deepEqual(ver(m, "scp"), ["12-29T20:45 SL Benfica - Sporting CP | futebol | Liga Portugal Betclic | Futebol | —", "12-29T21:00 Sporting CP - CA Madalena | voleibol | Liga | Voleibol feminino | —"]);
   assert.deepEqual(ver(m, "fpb"), ["12-29T20:00 FC Porto - Queluz O Nosso Prego | basquetebol | Liga Betclic Masculina | Basquetebol | DAZN", "12-30T15:30 Sporting CP - GDRAR REMAX Évora | basquetebol | Liga Betclic Feminina | Basquetebol feminino | —"]);
@@ -55,7 +61,7 @@ test("modalidades: uma fonte que falha não estraga as outras, e fica com o que 
   assert.deepEqual(await m.ler(undefined, T0), ["andebol", "porto"]);
   assert.deepEqual([ver(m, "fcp").length, ver(m, "slb").length, m.estado().porto.erro, m.estado().benfica.erro], [0, 2, "timeout", null]);
   let mudo = false;
-  const vazio = createModalidades({ buscar: async (u) => (mudo ? new Response("") : /fcporto/.test(u) ? new Response("BEGIN:VCALENDAR") : site()(u)), esperar: async () => {} });
+  const vazio = createModalidades({ buscar: async (u) => (mudo ? new Response("") : /fcporto/.test(u) ? new Response('{"data":[]}') : site()(u)), esperar: async () => {} });
   assert.deepEqual(await vazio.ler(["porto", "benfica"], T0), ["porto"]); // um calendário vazio é uma falha
   mudo = true;
   assert.deepEqual([await vazio.ler(["benfica"], T0 + 60e3), ver(vazio, "slb").length], [["benfica"], 2]); // e não apaga os jogos que já se sabiam
