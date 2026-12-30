@@ -2,6 +2,7 @@
 // nos jogos a decorrer, e o mesmo leitor das agendas a correr daqui (para se ver se uma fonte mudou de formato).
 // Uso: SITE=https://o-teu-site node scripts/sonda-modalidades.js
 import { createModalidades } from "../server/sources/modalidades.js";
+import { createFaixa } from "../server/faixa.js";
 
 const SITE = (process.env.SITE || "http://localhost:3001").replace(/\/$/, "");
 const json = async (u) => { const r = await fetch(u, { signal: AbortSignal.timeout(30000), headers: { Accept: "application/json" } }); if (!r.ok) throw new Error(`respondeu ${r.status}`); return r.json(); };
@@ -23,10 +24,12 @@ await tentar("fontes", async () => {
   await m.ler();
   console.log("== as fontes lidas daqui ==", Date.now() - t0, "ms", JSON.stringify(m.estado()));
   for (const j of m.jogos()) console.log(j.id.split(":")[0], linha({ ...j, comp: `${j.comp || "—"} [${j.marca || ""}]` }));
-});
-// os nomes que a ESPN dá às equipas do Championship (o Middlesbrough não se juntava ao jogo da televisão)
-await tentar("ESPN", async () => {
-  for (const d of ["20261226", "20270101"]) for (const e of (await json(`https://site.api.espn.com/apis/site/v2/sports/soccer/eng.2/scoreboard?dates=${d}`)).events || [])
-    console.log("eng.2", e.date, e.competitions[0].competitors.map((c) => [c.team.displayName, c.team.shortDisplayName, c.team.name, c.team.abbreviation].join("/")).join(" - "));
+  // as faixas feitas aqui, com a agenda e a televisão do site
+  const [agenda, tv] = await Promise.all([json(`${SITE}/api/glossario/jogos`), json(`${SITE}/api/zapping`)]), daEspn = (x) => String(x.id).startsWith("ag:");
+  const f = createFaixa({ agenda: { daEspn: () => agenda.filter(daEspn) }, portugal: () => agenda.filter((x) => !daEspn(x)), zapping: () => tv, modalidades: m });
+  for (const [nome, r] of [["porto", f.clube("porto")], ["benfica", f.clube("benfica")], ["sporting", f.clube("sporting")], ["modalidades", f.modalidades()], ["a decorrer", f.agora()]]) {
+    console.log(`== daqui: ${nome} ==`, r.jogos.length);
+    for (const j of r.jogos) console.log(linha(j), j.id.split(":")[0]);
+  }
 });
 process.exit(0);

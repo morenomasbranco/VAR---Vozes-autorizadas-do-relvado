@@ -156,7 +156,9 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
     const eB = (n) => ESCALAO.test(norm(n));
     return lista.find((j) => j.mod === t.mod && Math.abs(j.inicio - t.inicio) <= 1.5 * H && [["ch", "h", "pa"], ["ca", "a", "ph"]].some(([c, n, outra]) => {
       if (!t[c] || t[c] !== j[c] || eB(t[n]) !== eB(j[n])) return false;
-      return notaEquipa(t[outra], j[outra]) >= 0.5 || (t.marcas === j.marcas && !t.marcas.includes("j"));
+      if (t.marcas === j.marcas) return !t.marcas.includes("j") || notaEquipa(t[outra], j[outra]) >= 0.5;
+      // (as agendas dos clubes nem sempre dizem que é uma equipa feminina; se é de um escalão de formação, dizem)
+      return !!t.rigor && t.marcas.includes("j") === j.marcas.includes("j") && notaEquipa(t[outra], j[outra]) >= 0.5;
     })) || null;
   }
   // o jogo da lista que é o mesmo que t, com t virado se lá a equipa da casa for a outra: num campo neutro, cada clube põe-se
