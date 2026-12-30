@@ -1,13 +1,15 @@
 // Diagnóstico passageiro do calendário do FC Porto
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-for (const cab of [{ "User-Agent": UA, Accept: "text/html,application/json,*/*;q=0.8", "Accept-Language": "pt-PT,pt;q=0.9" }, { Accept: "text/calendar" }]) {
+const hoje = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+for (const u of ["https://api.app.fcporto.pt/v2/calendars/fcporto.ics", `https://api.app.fcporto.pt/v2/calendars/fcporto.ics?dia=${hoje}`]) {
   try {
-    const t0 = Date.now(), r = await fetch("https://api.app.fcporto.pt/v2/calendars/fcporto.ics", { headers: cab, signal: AbortSignal.timeout(45000) }), t = await r.text();
-    const e = t.split("BEGIN:VEVENT").slice(1), datas = e.map((x) => x.match(/^DTSTART[^\n]*/m)?.[0].trim()).sort();
-    console.log(r.status, Date.now() - t0, "ms", t.length, JSON.stringify(Object.fromEntries(r.headers)).slice(0, 700));
-    console.log("eventos", e.length, "com END", (t.match(/END:VEVENT/g) || []).length, "acaba em", JSON.stringify(t.slice(-120)));
-    const n = {}; for (const d of datas) { const k = (d || "").replace(/^.*:/, "").slice(0, 6); n[k] = (n[k] || 0) + 1; } console.log(JSON.stringify(n));
-    for (const x of e.filter((x) => /DTSTART[^\n]*:(202612(2[89]|3)|2027010)/.test(x)).slice(0, 15)) console.log(JSON.stringify(x.slice(0, 600)));
+    const r = await fetch(u, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(45000) }), t = await r.text(), e = t.split("BEGIN:VEVENT").slice(1), n = {};
+    for (const x of e) { const c = (x.match(/^CATEGORIES:([^,\r\n]*)/m)?.[1] || "?"); n[c] ||= [0, 0, ""]; n[c][0]++; const d = x.match(/^DTSTART[^:\n]*:(\d{8})/m)?.[1] || ""; if (d >= hoje) n[c][1]++; if (d > n[c][2]) n[c][2] = d; }
+    console.log(u, r.status, t.length, r.headers.get("x-proxy-cache-status"), "eventos", e.length, t.match(/DTSTAMP:\S+/)?.[0], JSON.stringify(n));
   } catch (x) { console.log("erro", x.message); }
 }
+try {
+  const h = await (await fetch("https://www.fcporto.pt/pt/calendario", { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) })).text();
+  console.log("página", h.length, JSON.stringify([...new Set(h.match(/[^"'\\\s]{0,80}(?:\.ics|calendars?\/)[^"'\\\s]{0,120}/g) || [])].slice(0, 20)));
+} catch (x) { console.log("erro página", x.message); }
 process.exit(0);
