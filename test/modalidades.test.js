@@ -1,6 +1,7 @@
 // Os leitores das agendas dos clubes e das federações, com excertos das páginas verdadeiras (26/12/2026)
 import test from "node:test";
 import assert from "node:assert/strict";
+import { horaMarcada } from "../server/pt/index.js";
 import { aosBocados, clubeDe, createModalidades, lerResultados, nomeEquipa, provaLimpa } from "../server/sources/modalidades.js";
 
 const T0 = Date.parse("2026-12-26T01:40Z");
@@ -60,7 +61,7 @@ test("modalidades: uma fonte que falha não estraga as outras, e fica com o que 
 
 test("modalidades: nomes das equipas, competições e clubes", () => {
   assert.deepEqual(["CJ A. GARRETT /GESTI DOURO UAE", "SPORTING CP  'A'", "FC PORTO  'B'", "CF OS BELENENSES / ESFERA AM", "B.E.C.A.", "Vitória SC", "CD SANTA CLARA", "BSA-GALP"].map((n) => nomeEquipa(n)), ["CJ A. Garrett", "Sporting CP", "FC Porto B", "CF os Belenenses", "B.E.C.A.", "Vitória SC", "CD Santa Clara", "BSA-Galp"]);
-  assert.deepEqual(["Torneio Memorial Pedro Raimundo | 2026 - Semi Final (M)", "Basquetebol · Liga Betclic · Fase regular, Jornada 12", "Allianz Cup · Meias-finais", "Segunda Liga 26/27 - Jornada 16 (M)", "Jornada 3", null, "LIGA BPI 26/27", "TAÇA CEV · 1/8 FINAL"].map(provaLimpa), ["Torneio Memorial Pedro Raimundo · Meia-final", "Liga Betclic", "Allianz Cup · Meias-finais", "Segunda Liga", null, null, "Liga BPI", "Taça CEV · 1/8 Final"]);
+  assert.deepEqual(["Torneio Memorial Pedro Raimundo | 2026 - Semi Final (M)", "Basquetebol · Liga Betclic · Fase regular, Jornada 12", "Allianz Cup · Meias-finais", "Segunda Liga 26/27 - Jornada 16 (M)", "Jornada 3", null, "LIGA BPI 26/27", "TAÇA CEV · 1/8 FINAL", "Euro Cup Women - Grupo I Jornada 7 (F)"].map(provaLimpa), ["Torneio Memorial Pedro Raimundo · Meia-final", "Liga Betclic", "Allianz Cup · Meias-finais", "Segunda Liga", null, null, "Liga BPI", "Taça CEV · 1/8 Final", "Euro Cup Women · Grupo I"]);
   assert.deepEqual(["Benfica", "SL Benfica B", "Sport Lisboa e Benfica", "S.L. Benfica Sub-23", "FC Porto", "Porto B", "Futebol Clube do Porto", "Sporting", "Sporting CP", "Sporting Clube de Portugal", "Sporting CP - Futebol SAD"].map(clubeDe), [..."bbbb"].map(() => "benfica").concat(Array(3).fill("porto"), Array(4).fill("sporting")));
   assert.deepEqual(["Benfica de Castelo Branco", "Sport Lisboa e Olivais", "SIM Porto Salvo", "Porto Santo", "Sporting de Espinho", "Sporting Braga", "Sporting KC", "SC Braga"].map(clubeDe), Array(8).fill(null));
 });
@@ -79,4 +80,10 @@ test("modalidades: o resultado dos jogos de hóquei a decorrer", () => {
   const item = (id, h, a) => `<li class="agenda-item container-event-${id}" itemscope><span class="live_time_${id} live_time"></span><span class="goals numberResult live_result_${id}_0">${h}</span><span class="goals numberResult live_result_${id}_1">${a}</span></li>`;
   assert.deepEqual([...lerResultados(item(110035, 3, 4) + item(110394, "—", "—"))], [["110035", [3, 4]]]);
   assert.equal(lerResultados(null).size, 0);
+});
+
+test("jogos da federação sem hora marcada: 00:00 e 23:59 querem dizer que ainda não se sabe", () => {
+  const h = (t) => { const r = horaMarcada({ inicio: Date.parse(t), semHora: false }); return [new Date(r.inicio).toISOString().slice(0, 16), r.semHora]; };
+  assert.deepEqual(["2026-12-31T00:00Z", "2026-12-31T23:59Z", "2026-12-31T21:30Z", "2026-06-30T23:00Z"].map(h), [["2026-12-31T15:00", true], ["2026-12-31T15:00", true], ["2026-12-31T21:30", false], ["2026-07-01T14:00", true]]);
+  assert.deepEqual(horaMarcada({ inicio: null }), { inicio: null, semHora: false });
 });

@@ -79,7 +79,7 @@ export function rotuloDaMarca(q) {
 // tem de vir primeiro
 export function provaCurta(comp) {
   const [, nome, af] = String(comp || "").match(/^(.+) \((AF [^)]+)\)$/) || [];
-  if (!af) return comp || null;
+  if (!af) return comp ? comp.replace(/\b(\d)[aª] Divis[aã]o\b/, "$1.ª Divisão") : null;
   const terra = af.slice(3).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return `${nome.replace(new RegExp(`^(a\\.? ?f\\.? ?)?${terra}\\s*[-–:]?\\s*`, "i"), "").trim() || nome} · ${af}`;
 }
@@ -239,7 +239,7 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   // os jogos de um dos três clubes nos próximos sete dias, em todas as modalidades (as equipas B e os juniores também)
   const clube = (c, agora = Date.now()) => { const d = dias(agora, DIAS + 1); return vista(`clube|${c}`, agora, (j) => (j.ch === c || j.ca === c) && !j.distrital && dentro(j, agora, d)); };
   // as modalidades de hoje e de amanhã, com ou sem transmissão (os escalões de formação, só quando dão na televisão)
-  const modalidade = (j) => j.mod !== "futebol" && !j.distrital && (!!j.tv || !j.marcas.includes("j"));
+  const modalidade = (j) => j.mod !== "futebol" && !j.distrital && !/\bamador|inatel/.test(norm(j.comp)) && (!!j.tv || !j.marcas.includes("j"));
   const todasModalidades = (agora = Date.now()) => { const d = doisDias(agora); return vista("modalidades", agora, (j) => modalidade(j) && dentro(j, agora, d)); };
   // os que já começaram: os da televisão e os das modalidades (o resultado, só o do hóquei em patins é que se sabe)
   const aDecorrer = (agora = Date.now()) => {

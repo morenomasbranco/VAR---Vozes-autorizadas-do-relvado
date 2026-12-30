@@ -70,7 +70,7 @@ const provaMinuscula = (s) => minusculas(s).replace(/Selecoes/g, "Seleções");
 export function provaLimpa(s) {
   const partes = texto(s).replace(/\s*\((M|F)\)\s*$/, "").replace(/\s*\|?\s*(20)?\d\d\/(20)?\d\d\b/g, "").replace(/\s*\|\s*20\d\d\b/, "").split(/\s+[-–·|]\s+|,\s+(?=Jornada)/)
     .map((p) => p.trim()).filter((p) => p && !/^(jornada|fase regular|regular)\b|^\d+\.?ª? jornada$/i.test(p) && !(modDe(p) && norm(NOME[modDe(p)]) === norm(p)));
-  return partes.length ? provaMinuscula(partes.slice(0, 2).join(" · ")).replace(/\bSemi[ -]Final\b/i, "Meia-final") : null;
+  return partes.length ? provaMinuscula(partes.slice(0, 2).join(" · ")).replace(/\bSemi[ -]Final\b/i, "Meia-final").replace(/ Jornada \d+$/, "") : null;
 }
 // as duas equipas de «FC Porto vs CD Fiães»
 function par(s) {
