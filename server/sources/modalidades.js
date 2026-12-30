@@ -4,7 +4,7 @@
 // - as federações: basquetebol (fpb.pt), andebol (ws.fpa.pt) e voleibol (o portal de resultados da FPV);
 // - hoqueipatins.pt, para o hóquei em patins, que também dá o resultado enquanto se joga.
 // Algumas destas páginas têm 1 a 4 MB. Leem-se aos bocados, jogo a jogo, e só ficam em memória os da próxima semana.
-import { norm, sleep, entidades, soltar } from "../util.js";
+import { norm, sleep, entidades, soltar, formatador } from "../util.js";
 import { canalDe, deLisboa } from "./zapping.js";
 
 const H = 3600e3;
@@ -100,24 +100,25 @@ export function clubeDe(nome) {
 // cada um recebe «pedir» (faz o pedido e devolve a resposta), «dentro» (o jogo é desta semana?) e «agora»; devolve os jogos
 const jogo = (id, [h, a], inicio, mod, x) => ({ id: id, h, a, inicio, mod, comp: null, marca: NOME[mod] || null, pais: "pt", lh: null, la: null, ...x });
 
-// FC Porto: o calendário que o clube publica para o telemóvel, com todas as equipas
-async function porto({ pedir, dentro }) {
-  const out = [];
-  let eventos = 0;
-  await aosBocados((await pedir("https://api.app.fcporto.pt/v2/calendars/fcporto.ics")).body, "BEGIN:VEVENT", (bruto) => {
-    eventos++;
-    const m = bruto.match(/^DTSTART[^:\n]*:(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)\d\d(Z?)/m);
-    if (!m) return;
-    const n = m.slice(1, 6).map(Number), inicio = m[6] ? Date.UTC(n[0], n[1] - 1, n[2], n[3], n[4]) : deLisboa(...n);
-    if (!dentro(inicio)) return;
-    const e = bruto.replace(/\r?\n[ \t]/g, "");
-    const equipas = par((um(/^SUMMARY[^:\n]*:(.+)$/m, e) || "").replace(/\\(.)/g, "$1"));
-    const [cat, ...resto] = (um(/^CATEGORIES[^:\n]*:(.+)$/m, e) || "").trim().split(",");
-    const escalao = resto.join(" "), mod = modDe(cat);
-    if (!equipas || !cat || PEQUENOS.test(norm(escalao)) || !equipas.some((x) => clubeDe(x) === "porto")) return;
-    out.push(jogo(`fcp:${um(/^UID:(.+)$/m, e)?.trim() || `${inicio}|${equipas}`}`, equipas, inicio, mod || "outra", { marca: marcaDe(mod, texto(cat), escalao.replace(/(\d)([a-z])/gi, "$1 $2")) }));
-  });
-  if (!eventos) throw new Error("o calendário do FC Porto veio vazio"); // (às vezes responde sem nada, e sem dizer que falhou)
+// FC Porto: a agenda do clube, mês a mês, com a prova e o canal (a mesma lista que a página da agenda pede). O calendário
+// para o telemóvel (fcporto.ics) não serve: tem dez anos de jogos e às vezes vem só com uma modalidade
+async function porto({ pedir, dentro, agora }) {
+  const mes = (d) => formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(agora + d * 24 * H)).slice(0, 7), out = [];
+  let vistos = 0;
+  for (const m of new Set([mes(0), mes(DIAS)])) {
+    const r = await (await pedir(`https://api.app.fcporto.pt/v2/calendars/${m}/occurrences?locale=pt&bundle=pt.thingpink.web.fcporto&platform=5`)).json();
+    for (const x of r?.data || []) {
+      vistos++;
+      const n = String(x.start_date || "").match(/\d+/g)?.slice(0, 5).map(Number), hora = String(x.has_hour) !== "0";
+      const inicio = n?.length === 5 ? deLisboa(n[0], n[1], n[2], ...(hora ? n.slice(3) : [15, 0])) : null;
+      if (!inicio || !dentro(inicio)) continue;
+      const equipas = par(x.title), [cat, ...resto] = x.tags || [], escalao = resto.join(" "), mod = modDe(cat);
+      if (!equipas || !cat || PEQUENOS.test(norm(escalao)) || !equipas.some((e) => clubeDe(e) === "porto")) continue;
+      const canal = texto(x.broadcaster?.name), tv = canal ? canalConhecido(canal) || { canal, nome: canal, logo: null, cor: null } : null;
+      out.push(jogo(`fcp:${x.id}`, equipas, inicio, mod || "outra", { comp: provaLimpa(x.extra?.competition_name), marca: marcaDe(mod, texto(cat), escalao.replace(/(\d)([a-z])/gi, "$1 $2")), ...(hora ? {} : { semHora: true }), ...(tv ? { tv } : {}) }));
+    }
+  }
+  if (!vistos) throw new Error("a agenda do FC Porto veio vazia"); // (responde sem nada, e sem dizer que falhou)
   return out;
 }
 
@@ -334,12 +335,14 @@ export function createModalidades({ log = () => {}, buscar = fetch, esperar = sl
   async function start() {
     await esperar(150e3); // depois de o servidor ter acabado de arrancar
     (async () => { for (;;) { await esperar(60e3); if (aJogar(Date.now())) await lerAoVivo().catch(() => {}); } })();
-    for (let nomes = Object.keys(fontes), n = 0; ;) {
+    // primeiro as agendas dos três clubes, que são rápidas; as federações demoram alguns minutos
+    const ordem = Object.keys(fontes).reverse();
+    for (let nomes = ordem, n = 0; ;) {
       nomes = await ler(nomes);
       if (nomes.length) log(`[Modalidades] por ler: ${nomes.map((f) => `${f} (${estado[f].erro})`).join(", ")}`);
       if (nomes.length && n < 5) { await esperar(5 * 2 ** n++ * 60e3); continue; } // só as que falharam: 5, 10, 20… minutos
       await esperar(RELER);
-      nomes = Object.keys(fontes); n = 0;
+      nomes = ordem; n = 0;
     }
   }
   return { jogos, ler, lerAoVivo, resultado: (hp) => resultados.get(hp) || null, versao: () => versao, start, estado: () => estado };
