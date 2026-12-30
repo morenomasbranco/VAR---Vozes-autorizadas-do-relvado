@@ -76,6 +76,13 @@ function semanaDe(ts) {
   return [ini, ini + 7 * 86400e3];
 }
 const diaLisboa = (ts) => formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
+// quando ainda não há hora marcada, a federação às vezes escreve 00:00 ou 23:59: fica «sem hora», às 15:00 desse dia, como os
+// outros jogos sem hora
+export function horaMarcada({ inicio, semHora }) {
+  if (semHora || !inicio) return { inicio, semHora: !!semHora };
+  const hm = formatador("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(inicio));
+  return hm === "00:00" ? { inicio: inicio + 15 * 3600e3, semHora: true } : hm === "23:59" ? { inicio: inicio - (9 * 60 - 1) * 60e3, semHora: true } : { inicio, semHora: false };
+}
 
 export function createPortugal({ log = console.log, broadcast = () => {}, ligas = [], noticiasDistritais = () => ({}) } = {}) {
   const st = ler(DADOS, null) || { comps: {}, jogos: {} };
@@ -819,15 +826,15 @@ export function createPortugal({ log = console.log, broadcast = () => {}, ligas 
   function proximos(dias = 7, agora = Date.now()) {
     const hoje = diaLisboa(agora);
     return jogosPerto(agora, dias * 24).filter((j) => {
-      const comp = st.comps[j.comp];
-      return comp && visivel(comp) && j.estado === "agendado" && !j.oficial && (j.semHora ? diaLisboa(j.inicio) >= hoje : j.inicio > agora)
+      const comp = st.comps[j.comp], q = horaMarcada(j);
+      return comp && visivel(comp) && j.estado === "agendado" && !j.oficial && (q.semHora ? diaLisboa(q.inicio) >= hoje : j.inicio > agora)
         && eEquipa(j.casa) && eEquipa(j.fora) && !A_APURAR.test(j.casa) && !A_APURAR.test(j.fora);
     }).map((j) => {
       const comp = st.comps[j.comp];
       const af = String(comp.org || "").startsWith("af-");
       return {
         id: `ag:${j.id}`, h: j.casa, a: j.fora, comp: af && ORG[comp.org]?.nome ? `${comp.nome} (${ORG[comp.org].nome})` : comp.nome, mod: comp.mod || "futebol", pais: "pt",
-        inicio: j.inicio, semHora: !!j.semHora, distrital: af, org: comp.org, compId: comp.id, compNome: comp.nome, lh: j.logoCasa || null, la: j.logoFora || null,
+        ...horaMarcada(j), distrital: af, org: comp.org, compId: comp.id, compNome: comp.nome, lh: j.logoCasa || null, la: j.logoFora || null,
       };
     });
   }

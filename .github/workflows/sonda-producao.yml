@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [jogos, associacoes, producao]
+        parte: [jogos, associacoes, modalidades, producao]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

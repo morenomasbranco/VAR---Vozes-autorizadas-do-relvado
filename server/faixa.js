@@ -1,15 +1,19 @@
 // A faixa do topo do site: os jogos que ainda vão começar hoje e os de amanhã (dias de Lisboa), com a hora, os emblemas, a
-// competição e o canal. Os que já começaram saem daqui e aparecem nos «Jogos a decorrer». Junta quatro sítios:
+// competição e o canal. Os que já começaram saem daqui e aparecem nos «Jogos a decorrer». Junta cinco sítios:
 // - a agenda da ESPN (as ligas do ligas.json) e os jogos de Portugal (server/pt), que o site já tem;
 // - outras ligas da ESPN (TELEVISAO), lidas de três em três horas: dão a competição e os emblemas aos jogos da televisão que
 //   não são das ligas do site (o Championship, a liga escocesa, a Champions asiática…);
 // - a grelha de televisão do zerozero, que diz o canal.
-// Entram os jogos com transmissão e, mesmo sem ela, os das ligas de futebol que o site segue e os das provas nacionais de
-// Portugal. Os das distritais vêm à parte (distritais()), para a secção delas.
+// - as agendas dos três grandes e das federações das modalidades (sources/modalidades.js).
+// Na faixa geral entram os jogos com transmissão e, mesmo sem ela, os das ligas de futebol que o site segue e os das provas
+// nacionais de Portugal. As outras secções têm a sua: distritais(); clube(), com os jogos da semana do Porto, do Benfica ou do
+// Sporting em todas as modalidades; e modalidades(), com todas as de hoje e de amanhã. agora() dá os que já começaram e de que
+// o site não tem o resultado em direto, para os «Jogos a decorrer».
 import { norm, slug, sleep, formatador } from "./util.js";
 import { normalizeEvent } from "./sources/espn.js";
 import { diasComJogos } from "./agenda.js";
 import { palavras, simil, notaEquipa, modDaMarca } from "./sources/zapping.js";
+import { clubeDe, DIAS } from "./sources/modalidades.js";
 import { paisDaLiga } from "./teams.js";
 
 const ESPN = `${process.env.ESPN_BASE || "https://site.api.espn.com/apis/site/v2/sports"}/soccer`;
@@ -39,7 +43,8 @@ const H = 3600e3;
 
 export const diaLisboa = (ts) => formatador("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date(ts));
 // hoje e amanhã em Lisboa (de meio-dia em meio-dia, para a mudança da hora não saltar um dia)
-export const doisDias = (agora) => { const hoje = diaLisboa(agora); return [hoje, diaLisboa(Date.parse(`${hoje}T12:00Z`) + 24 * H)]; };
+const dias = (agora, n) => { const meio = Date.parse(`${diaLisboa(agora)}T12:00Z`); return Array.from({ length: n }, (_, d) => diaLisboa(meio + d * 24 * H)); };
+export const doisDias = (agora) => dias(agora, 2);
 
 // as provas nacionais que entram mesmo sem canal, com o nome da liga no ligas.json (para o filtro das ligas do site)
 const NACIONAIS = [
@@ -54,6 +59,10 @@ const FEM = /\bfem|women|\bwsl\b|nwsl|\bliga (f|bpi)\b|rainha/;
 const JOVENS = /\bsub[ -]?\d|\bs\d{2}\b|\bjun(\b|iores|\.)|juvenis|iniciados|\bu-?\d{2}\b/;
 const ESCALAO = /\bb\b|\bii\b/;
 const marcas = (texto) => { const t = norm(texto); return `${FEM.test(t) ? "f" : ""}${JOVENS.test(t) ? "j" : ""}`; };
+
+// quanto dura um jogo, em minutos, com os intervalos (para se saber se um de que não há resultado ainda está a decorrer)
+const DURA = { futsal: 105, andebol: 100, hoquei_patins: 110, basquetebol: 130, voleibol: 130, hoquei_gelo: 160, futebol_americano: 200 };
+const acaba = (j) => j.inicio + (DURA[j.mod] || 120) * 60e3;
 
 // o que se escreve quando só se sabe a modalidade («Futsal Jun.A S19» → «Futsal · Sub-19»)
 const NOME_MOD = { futebol: "Futebol", futsal: "Futsal", basquetebol: "Basquetebol", andebol: "Andebol", voleibol: "Voleibol", hoquei_patins: "Hóquei em patins", hoquei_gelo: "Hóquei no gelo", futebol_americano: "Futebol americano" };
@@ -70,12 +79,12 @@ export function rotuloDaMarca(q) {
 // tem de vir primeiro
 export function provaCurta(comp) {
   const [, nome, af] = String(comp || "").match(/^(.+) \((AF [^)]+)\)$/) || [];
-  if (!af) return comp || null;
+  if (!af) return comp ? comp.replace(/\b(\d)[aª] Divis[aã]o\b/, "$1.ª Divisão") : null;
   const terra = af.slice(3).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return `${nome.replace(new RegExp(`^(a\\.? ?f\\.? ?)?${terra}\\s*[-–:]?\\s*`, "i"), "").trim() || nome} · ${af}`;
 }
 
-export function createFaixa({ agenda, zapping = () => [], portugal = () => [], diretos = () => [], emblemas = null, logoPt = () => null, log = () => {}, buscar = null } = {}) {
+export function createFaixa({ agenda, zapping = () => [], portugal = () => [], diretos = () => [], modalidades = null, emblemas = null, logoPt = () => null, log = () => {}, buscar = null } = {}) {
   let outras = []; // jogos por começar das ligas TELEVISAO
   const estado = { jogos: 0, lido: null, falhadas: [], erro: null };
   const cache = new Map();
@@ -127,6 +136,7 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   // (a grelha escreve «AFS - FC Porto» para o AVS - Porto B); a horas diferentes, as equipas têm de ser mesmo as mesmas
   function nota(t, j) {
     if (t.mod !== j.mod || t.marcas !== j.marcas) return 0;
+    if (t.rigor && ESCALAO.test(norm(t.h)) + 2 * ESCALAO.test(norm(t.a)) !== ESCALAO.test(norm(j.h)) + 2 * ESCALAO.test(norm(j.a))) return 0;
     const dif = Math.abs(t.inicio - j.inicio), sem = t.semHora || j.semHora;
     if (sem ? diaLisboa(t.inicio) !== diaLisboa(j.inicio) : dif > 3 * H) return 0;
     const h = notaEquipa(t.ph, j.ph), a = notaEquipa(t.pa, j.pa);
@@ -139,14 +149,33 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
     for (const j of lista) { const y = nota(t, j); if (y > n) { n = y; x = j; } }
     return x;
   };
-  const preparar = (j) => ({ ...j, mod: j.mod || "futebol", ph: palavras(j.h), pa: palavras(j.a), marcas: marcas(`${j.compNome || j.comp || ""} ${j.marca || ""}`) });
-
-  function dentro(j, agora, dias) {
-    if (!j.inicio || !dias.includes(diaLisboa(j.inicio))) return false;
-    return j.semHora ? j.inicio > agora - 3 * H : j.inicio > agora; // (sem hora marcada, a FPF põe as 15:00)
+  const preparar = (j) => ({ ...j, mod: j.mod || "futebol", ph: palavras(j.h), pa: palavras(j.a), marcas: marcas(`${j.compNome || j.comp || ""} ${j.marca || ""}`), ch: clubeDe(j.h), ca: clubeDe(j.a) });
+  // o mesmo jogo na agenda de um dos três clubes, que às vezes trata o adversário por outro nome («GDR André Resende» é o
+  // «GDRAR REMAX Évora»): a mesma equipa do clube, na mesma modalidade, não joga duas vezes na mesma hora e meia
+  function melhorDoClube(t, lista) {
+    const eB = (n) => ESCALAO.test(norm(n));
+    return lista.find((j) => j.mod === t.mod && Math.abs(j.inicio - t.inicio) <= 1.5 * H && [["ch", "h", "pa"], ["ca", "a", "ph"]].some(([c, n, outra]) => {
+      if (!t[c] || t[c] !== j[c] || eB(t[n]) !== eB(j[n])) return false;
+      if (t.marcas === j.marcas) return !t.marcas.includes("j") || notaEquipa(t[outra], j[outra]) >= 0.5;
+      // (as agendas dos clubes nem sempre dizem que é uma equipa feminina; se é de um escalão de formação, dizem)
+      return !!t.rigor && t.marcas.includes("j") === j.marcas.includes("j") && notaEquipa(t[outra], j[outra]) >= 0.5;
+    })) || null;
   }
+  // o jogo da lista que é o mesmo que t, com t virado se lá a equipa da casa for a outra: num campo neutro, cada clube põe-se
+  // a si próprio em casa. (Só com os três clubes, com as duas equipas iguais e à mesma hora)
+  function encontrar(t, lista) {
+    const j = melhor(t, lista) || melhorDoClube(t, lista);
+    if (j || (!t.ch && !t.ca)) return j && [j, t];
+    const v = { ...t, h: t.a, a: t.h, ph: t.pa, pa: t.ph, ch: t.ca, ca: t.ch, lh: t.la, la: t.lh, hp: null, rigor: true };
+    const k = melhor(v, lista.filter((x) => Math.abs(x.inicio - t.inicio) <= 20 * 60e3));
+    return k && [k, v];
+  }
+
+  const porComecar = (j, agora) => (j.semHora ? j.inicio > agora - 3 * H : j.inicio > agora); // (sem hora marcada, a FPF põe as 15:00)
+  const dentro = (j, agora, d) => !!j.inicio && d.includes(diaLisboa(j.inicio)) && porComecar(j, agora);
+  const semU21 = (n) => n.replace(/ B U-?2[13]$/, " B"); // («Sporting B U21» na ESPN)
   const sair = (j) => ({
-    id: j.id, h: j.h, a: j.a, lh: j.logosH, la: j.logosA, comp: provaCurta(j.comp) || rotuloDaMarca(j.marca), pais: j.pais || null, mod: j.mod, inicio: j.inicio, dia: diaLisboa(j.inicio),
+    id: j.id, h: semU21(j.h), a: semU21(j.a), lh: j.logosH, la: j.logosA, comp: provaCurta(j.comp) || rotuloDaMarca(j.marca), ...(j.comp && /f/.test(j.marcas) && !FEM.test(norm(j.comp)) ? { fem: true } : {}), pais: j.pais || null, mod: j.mod, inicio: j.inicio, dia: diaLisboa(j.inicio),
     ...(j.semHora ? { semHora: true } : {}), ...(j.liga ? { liga: j.liga } : {}), ...(j.tv ? { tv: j.tv } : {}),
   });
   const porHora = (a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : !!a.semHora - !!b.semHora || a.inicio - b.inicio);
@@ -166,33 +195,63 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   };
   const canal = (t) => ({ canal: t.canal, nome: t.nome, logo: t.logo || null, cor: t.cor || null });
 
-  const jogos = (agora = Date.now()) => guardado("geral", agora, () => {
-    const dias = doisDias(agora), lista = [];
-    const entra = (l) => l.filter((j) => dentro(j, agora, dias)).map(preparar);
-    for (const j of entra(agenda.daEspn())) lista.push({ ...j, liga: slug(j.comp), segue: j.mod === "futebol" });
-    const pt = entra(portugal(2, agora));
-    for (const j of pt) {
+  // Todos os jogos que o site conhece, de há quatro horas até daqui a uma semana, sem repetidos e com o canal. Depois de
+  // amanhã só interessam os dos três clubes. Vai-se juntando por ordem: o que uma fonte não sabe, completa-se com a seguinte
+  const tudo = (agora) => guardado(`tudo|${modalidades?.versao?.() || 0}`, agora, () => {
+    const dois = doisDias(agora), semana = dias(agora, DIAS + 1), lista = [], ids = new Set();
+    const cabe = (j) => { const d = j.inicio && diaLisboa(j.inicio); return !!d && (dois.includes(d) || (semana.includes(d) && !j.distrital && !!(clubeDe(j.h) || clubeDe(j.a)))); };
+    const entra = (l) => l.filter((j) => cabe(j) && porComecar(j, agora)).map(preparar);
+    const por = (j) => { lista.push(j); ids.add(j.id); };
+    const completar = (x, j) => {
+      x.comp ||= j.comp;
+      x.lh ||= j.lh;
+      x.la ||= j.la;
+      x.tv ||= j.tv;
+      x.hp ||= j.hp;
+      if (x.semHora && !j.semHora) { x.inicio = j.inicio; x.semHora = false; }
+    };
+    for (const j of entra(agenda.daEspn())) por({ ...j, liga: slug(j.comp), segue: j.mod === "futebol" });
+    for (const j of entra(portugal(DIAS + 1, agora))) {
       const nac = nacional(j), igual = nac ? melhor(j, lista) : null;
       if (igual) continue; // a Liga Portugal e a Taça também vêm da ESPN
-      lista.push({ ...j, segue: !!nac, ...(nac?.[1] ? { liga: slug(nac[1]) } : {}) });
+      por({ ...j, segue: !!nac, ...(nac?.[1] ? { liga: slug(nac[1]) } : {}) });
     }
-    const ids = new Set(lista.map((j) => j.id));
-    for (const j of entra(outras)) if (!ids.has(j.id)) lista.push({ ...j, segue: false });
+    for (const j of modalidades?.jogos() || []) {
+      if (!cabe(j) || (!porComecar(j, agora) && acaba(j) < agora)) continue;
+      const p = preparar({ ...j, rigor: true }), igual = encontrar(p, lista);
+      if (igual) completar(...igual); else por({ ...p, oficial: true, segue: false });
+    }
+    for (const j of entra(outras)) if (!ids.has(j.id)) por({ ...j, segue: false });
     for (const t of zapping()) {
       const mod = modDaMarca(t.qualificador) || (/^(fem|jun|juv|inic|sub|s\d|rev)/.test(norm(t.qualificador)) ? "futebol" : `outra:${norm(t.qualificador)}`);
       const x = { id: `tv:${norm(t.casa)}|${norm(t.fora)}|${t.inicio}`, h: t.casa, a: t.fora, comp: null, marca: t.qualificador, mod, pais: null, inicio: t.inicio };
-      if (!dentro(x, agora, dias)) continue;
-      const p = preparar(x), j = melhor(p, lista);
-      if (j) { j.tv ||= canal(t); if (j.semHora) { j.inicio = t.inicio; j.semHora = false; } } else lista.push({ ...p, tv: canal(t) });
+      if (!cabe(x) || (x.inicio <= agora && acaba(x) < agora)) continue;
+      const p = { ...preparar(x), tv: canal(t) }, igual = encontrar(p, lista);
+      if (igual?.[0].tv?.url) igual[0].tv = null; // (o canal vale mais do que a transmissão na internet que a federação indica)
+      if (igual) completar(...igual); else por(p);
     }
-    return cortar(lista.filter((j) => j.tv || j.segue).map((j) => sair({ ...j, logosH: logos(j.h, j.mod, j.lh), logosA: logos(j.a, j.mod, j.la) })));
+    return lista;
   });
+  const comLogos = (j) => sair({ ...j, logosH: logos(j.h, j.mod, j.lh), logosA: logos(j.a, j.mod, j.la) });
+  const vista = (chave, agora, serve) => guardado(chave, agora, () => cortar(tudo(agora).filter(serve).map(comLogos)));
+
+  const jogos = (agora = Date.now()) => { const d = doisDias(agora); return vista("geral", agora, (j) => ((j.tv && !j.tv.url) || j.segue) && dentro(j, agora, d)); };
+  // os jogos de um dos três clubes nos próximos sete dias, em todas as modalidades (as equipas B e os juniores também)
+  const clube = (c, agora = Date.now()) => { const d = dias(agora, DIAS + 1); return vista(`clube|${c}`, agora, (j) => (j.ch === c || j.ca === c) && !j.distrital && dentro(j, agora, d)); };
+  // as modalidades de hoje e de amanhã, com ou sem transmissão (os escalões de formação, só quando dão na televisão)
+  const modalidade = (j) => j.mod !== "futebol" && !j.distrital && !/\bamador|inatel/.test(norm(j.comp)) && (!!j.tv || !j.marcas.includes("j"));
+  const todasModalidades = (agora = Date.now()) => { const d = doisDias(agora); return vista("modalidades", agora, (j) => modalidade(j) && dentro(j, agora, d)); };
+  // os que já começaram: os da televisão e os das modalidades (o resultado, só o do hóquei em patins é que se sabe)
+  const aDecorrer = (agora = Date.now()) => {
+    const r = tudo(agora).filter((j) => !j.semHora && j.inicio <= agora && acaba(j) > agora && (j.tv || (j.oficial && modalidade(j)))).sort((a, b) => a.inicio - b.inicio).slice(0, 80);
+    return { jogos: r.map((j) => { const g = j.hp && modalidades?.resultado(j.hp); return { ...comLogos(j), marca: j.marca || null, ...(g ? { hs: g[0], as: g[1] } : {}) }; }) };
+  };
 
   // os jogos das distritais (todos, com ou sem transmissão), só da associação e da competição pedidas. O canal vem da grelha
   // de televisão ou das transmissões marcadas nos canais de YouTube das associações, quando o título traz as duas equipas
   const distritais = ({ org = null, comp = null } = {}, agora = Date.now()) => guardado(`d|${org || ""}|${comp || ""}`, agora, () => {
-    const dias = doisDias(agora);
-    const lista = portugal(2, agora).filter((j) => j.distrital && (!org || j.org === org) && (!comp || j.compId === comp) && dentro(j, agora, dias)).map(preparar);
+    const d = doisDias(agora);
+    const lista = portugal(2, agora).filter((j) => j.distrital && (!org || j.org === org) && (!comp || j.compId === comp) && dentro(j, agora, d)).map(preparar);
     for (const t of zapping()) {
       const mod = modDaMarca(t.qualificador);
       if (!mod || t.inicio <= agora) continue;
@@ -218,5 +277,5 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
       ligas = TELEVISAO; n = 0;
     }
   }
-  return { jogos, distritais, lerLigas, start, estado: () => ({ ...estado }) };
+  return { jogos, clube, modalidades: todasModalidades, agora: aDecorrer, distritais, lerLigas, start, estado: () => ({ ...estado }) };
 }

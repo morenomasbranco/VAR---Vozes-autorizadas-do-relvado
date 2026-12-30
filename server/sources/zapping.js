@@ -36,7 +36,7 @@ const NOMES = {
   "vitoria": "vitoria guimaraes", "guimaraes": "vitoria guimaraes", "vitoria guimaraes": "vitoria guimaraes",
   "sporting braga": "braga", "inter": "inter milan", "internazionale": "inter milan",
   "atleti": "atletico madrid", "atletico": "atletico madrid", "psg": "paris saint germain",
-  "betis": "real betis", "spurs": "tottenham", "wolves": "wolverhampton",
+  "betis": "real betis", "spurs": "tottenham", "wolves": "wolverhampton", "boro": "middlesbrough",
   "leipzig": "rb leipzig", "brighton": "brighton hove albion", "leverkusen": "bayer leverkusen", "dortmund": "borussia dortmund",
   "athletic": "athletic bilbao", "olympique marseille": "marseille", "olympique lyonnais": "lyon", "olympique lyon": "lyon",
   "saint etienne": "saint etienne", "estoril": "estoril praia", "estoril praia": "estoril praia",
@@ -72,7 +72,7 @@ export function notaEquipa(A, B) {
 }
 
 // hora de Lisboa → instante real, com o fuso do dia em causa (verão ou inverno)
-function deLisboa(y, mes, dia, h, min) {
+export function deLisboa(y, mes, dia, h, min) {
   const palpite = Date.UTC(y, mes - 1, dia, h, min);
   const fuso = formatador("en-GB", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" }).format(new Date(palpite));
   const m = fuso.match(/GMT([+-])(\d{2}):(\d{2})/);
@@ -91,11 +91,13 @@ export function parseLinha(titulo, agora = Date.now()) {
   if (ts - agora > 180 * 86400e3) ts = deLisboa(--ano, Number(mes), Number(dia), Number(h), Number(min)); // jogo de dezembro visto em janeiro
   if (agora - ts > 180 * 86400e3) ts = deLisboa(++ano, Number(mes), Number(dia), Number(h), Number(min)); // jogo de janeiro visto em dezembro
   // «Benfica (Andebol)» ou «Sporting (Feminino)»: a modalidade ou o escalão vem entre parênteses
+  // («Benfica (B)» é a equipa B, não uma modalidade: fica no nome)
   const marca = (t) => t.match(/\(([^)]+)\)\s*$/)?.[1] || null;
+  const equipa = (t) => t.replace(/\s*\([^)]*\)\s*$/, "").trim() + (/^b$/i.test(marca(t) || "") ? " B" : "");
   return {
-    casa: casa.replace(/\s*\([^)]*\)\s*$/, "").trim(),
-    fora: fora.replace(/\s*\([^)]*\)\s*$/, "").trim(),
-    qualificador: marca(casa) || marca(fora) || null, // nulo = futebol de onze masculino
+    casa: equipa(casa),
+    fora: equipa(fora),
+    qualificador: [marca(casa), marca(fora)].find((x) => x && !/^b$/i.test(x)) || null, // nulo = futebol de onze masculino
     inicio: ts,
     ...canalDe(canal),
   };

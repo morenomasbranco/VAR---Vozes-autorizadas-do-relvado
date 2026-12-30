@@ -3,7 +3,8 @@ import { PT_CSS } from "./Portugal.jsx";
 import { LANGS, LinguaCtx, useLingua, frase, lerLingua, guardarLingua } from "./linguas.js";
 import { criarTradutor } from "./tradutor.js";
 import { nomeFixo, pedacos } from "./nomes-fixos.js";
-import Proximos, { PROX_CSS } from "./Proximos.jsx";
+import Proximos, { PROX_CSS, vistaDe } from "./Proximos.jsx";
+import { CartaoComecou, DEC_CSS, daGrelha, ehModalidade, useComecados } from "./Decorrer.jsx";
 import Distritais, { DIST_CSS, daBase, ehDistrital, naEscolha, lerEscolha, guardarEscolha, AO_VIVO as emDiretoPt } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
 const Glossario = lazy(() => import("./Glossario.jsx"));
@@ -1669,6 +1670,7 @@ export default function App() {
   const [vN, setVN] = useState(20);
   const [aTocar, setATocar] = useState(null); // vídeo que está a tocar dentro do cartão
   const autoVid = true; // os vídeos tocam sempre sozinhos em miniatura (sem botão para desligar)
+  const [abaVivo, setAbaVivo] = useState("todos"); // «Jogos a decorrer»: todos, só o futebol ou só as modalidades
   const [jogoSel, setJogoSel] = useState(null); // jogo escolhido na faixa de jogos (null = todos os vídeos)
   const [nGrelha, setNGrelha] = useState(12); // vídeos mostrados na grelha antes de «Ver mais»
   const [capas, setCapas] = useState([]); // capas dos jornais desportivos de hoje (só as que são mesmo de hoje)
@@ -2233,17 +2235,19 @@ export default function App() {
   }, [ptJogos, distEscolha, query]);
   // jogos a decorrer, para a página inicial
   const aoVivo = useMemo(() => [...games.filter((it) => isLive(it.score, it.upd || it.ts, now) && !daBaseItem(it)), ...jogosBase], [games, now, jogosBase]);
-  // jogos que estão a dar na televisão e de que o site não tem o resultado (modalidades, jovens…): aparecem também nos
+  // jogos que já começaram e de que o site não tem o resultado (os da televisão e os das modalidades): aparecem também nos
   // «Jogos a decorrer», só com a hora a que começaram e o canal. (Os que ainda vão começar estão na faixa do topo)
+  const comecados = useComecados(API, section === "destaque" || section === "modalidades");
   const tvAgora = useMemo(() => {
     const agora = minuto * 60000;
     const q = query.trim().toLowerCase();
     const parecidas = (x, y) => eqSimil(x, y) > 0;
-    const temos = [...jogosTodos, ...jogosBase, ...(ptJogos ? [...ptJogos.values()].map((j) => ({ ts: j.inicio || j.lidoEm, score: { h: j.casa, a: j.fora } })) : [])];
-    return zapping.filter((z) => z.inicio <= agora && agora - z.inicio < duracaoTv(z.qualificador) * 60000)
-      .filter((z) => !q || `${z.casa} ${z.fora}`.toLowerCase().includes(q))
-      .filter((z) => !temos.some((it) => Math.abs((it.upd || it.ts) - z.inicio) < 5 * 3600e3 && parecidas(it.score.h, z.casa) && parecidas(it.score.a, z.fora)));
-  }, [zapping, minuto, query, jogosTodos, jogosBase, ptJogos]);
+    const temos = [...jogosTodos, ...jogosBase, ...(ptJogos ? [...ptJogos.values()].map((j) => ({ ts: j.inicio || j.lidoEm, mod: j.mod, score: { h: j.casa, a: j.fora } })) : [])];
+    const lista = comecados || zapping.filter((z) => agora - z.inicio < duracaoTv(z.qualificador) * 60000).map(daGrelha);
+    return lista.filter((j) => j.inicio <= agora)
+      .filter((j) => !q || `${j.h} ${j.a}`.toLowerCase().includes(q))
+      .filter((j) => !temos.some((it) => ehModalidade(it.mod) === ehModalidade(j.mod) && Math.abs((it.upd || it.ts) - j.inicio) < 5 * 3600e3 && parecidas(it.score.h, j.h) && parecidas(it.score.a, j.a)));
+  }, [comecados, zapping, minuto, query, jogosTodos, jogosBase, ptJogos]);
 
   const videosVis = useMemo(() => videos.filter((v) => vFiltro === "all" || v.category === vFiltro || (vFiltro === "cards" && v.category === "red"))
     .filter((v) => !query.trim() || `${v.title} ${v.player || ""} ${v.teams?.home || ""} ${v.teams?.away || ""}`.toLowerCase().includes(query.trim().toLowerCase())),
@@ -2606,12 +2610,44 @@ export default function App() {
     </div>
   );
 
+  const daAba = (aba, mod) => aba === "todos" || ehModalidade(mod) === (aba === "modalidades");
+  // o cartão de um jogo nos «Jogos a decorrer» (sel: a chave do jogo escolhido; os que têm vídeos escolhem-se)
+  const cartaoJogo = (b, sel) => {
+    const it = b.jogo;
+    const sc = it?.score;
+    // jogo sem resultados em direto ligados: o resultado do vídeo mais recente e o canal pela grelha do Zapping
+    const placar = sc || placarDosVideos(b.vids);
+    const tv = it ? (it.tv || tvDaGrelha(sc, zapping, it.upd || it.ts)) : (b.h && b.a ? tvDaGrelha({ h: b.h, a: b.a }, zapping, b.ult) : null);
+    return (
+      <li key={b.key}>
+        <button className={`lcard ${b.live ? "" : "done"}`} aria-pressed={sel === b.key} disabled={!b.vids.length}
+          onClick={() => { setJogoSel(sel === b.key ? null : b.key); setNGrelha(12); }}>
+          <span className="lcomp">{sc ? <><Flag code={topicOf(it)} lang={lang} /> {leagueName(it.liga) || sc.comp}</> : b.comp || ui.otherVideos}</span>
+          <span className="lrow">
+            <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[0]?.logo && <Crest e={(it?.equipas || b.equipas)[0]} theme={theme} size={18} />}{sc ? sc.h : b.h}</span>
+            {placar && <b translate="no">{placar.hs}</b>}
+          </span>
+          <span className="lrow">
+            <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[1]?.logo && <Crest e={(it?.equipas || b.equipas)[1]} theme={theme} size={18} />}{sc ? sc.a : b.a}</span>
+            {placar && <b translate="no">{placar.as}</b>}
+          </span>
+          <span className="lfoot">
+            {sc && <span className={`lmin ${sc.ht || sc.pausa ? "pausa" : ""} ${sc.et || sc.pen ? "et" : ""}`} translate="no">{b.live ? minText(sc, lang, ui, now, it.upd || it.ts) : sc.ft ? minText(sc, lang, ui) : (sc.min || "")}</span>}
+            {b.live && evText(sc?.ult, lang) && <span key={evText(sc.ult, lang)} className="lult" title={evText(sc.ult, lang)}>{evText(sc.ult, lang)}</span>}
+            <span className={`jvn ${b.vids.length ? "" : "zero"}`} translate="no"><Play size={11} fill="currentColor" />{b.vids.length}</span>
+          </span>
+          {tv && <span className="ltv"><Tv tv={tv} /></span>}
+        </button>
+      </li>
+    );
+  };
+
   return (
     <LinguaCtx.Provider value={lingua}>
     <div className="apito" data-theme={theme}>
-      <style>{CSS + PT_CSS + DIST_CSS + PROX_CSS}</style>
-      {/* os jogos que ainda vão começar hoje e os de amanhã; na secção Distritais, os das distritais */}
-      <Proximos API={API} distritais={section === "distritais"} escolha={distEscolha} ligasOn={ligasOn} theme={theme} lang={lang} minuto={minuto} Flag={Flag} Tv={Tv} />
+      <style>{CSS + PT_CSS + DIST_CSS + PROX_CSS + DEC_CSS}</style>
+      {/* os jogos que ainda vão começar hoje e os de amanhã; as Distritais, os três clubes e as Modalidades têm os seus */}
+      <Proximos API={API} vista={vistaDe(section)} escolha={distEscolha} ligasOn={ligasOn} theme={theme} lang={lang} minuto={minuto} Flag={Flag} Tv={Tv} modName={modName} />
 
       <header className="hdr">
         <div className="wrap">
@@ -2717,6 +2753,21 @@ export default function App() {
               </div>
             )}
 
+            {section === "modalidades" && (() => {
+              // os jogos das modalidades que estão a decorrer, da modalidade escolhida
+              const desta = (mod) => ehModalidade(mod) && (modFilter === "todas" || mod === modFilter);
+              const comResultado = blocos.lista.filter((b) => b.live && desta(b.jogo?.mod)), outros = tvAgora.filter((j) => desta(j.mod));
+              return comResultado.length + outros.length > 0 && (
+                <section className="livebar jv" aria-label={ui.liveNow}>
+                  <div className="livehead"><span className="pulse"><i />{ui.liveNow}</span></div>
+                  <ul className="livelist jvstrip">
+                    {comResultado.map((b) => cartaoJogo({ ...b, vids: [] }, null))}
+                    {outros.map((j) => <li key={j.id}><CartaoComecou j={j} API={API} theme={theme} Tv={Tv} modName={modName} /></li>)}
+                  </ul>
+                </section>
+              );
+            })()}
+
             {section === "destaque" ? (
               <>
                 <section className="livebar jv" aria-label={ui.liveNow}>
@@ -2725,6 +2776,14 @@ export default function App() {
                       <span className="pulse"><i />{ui.liveNow}</span>
                     </div>
                   )}
+                  <div className="abasvivo">
+                    <div className="seg" role="group" aria-label={ui.liveNow}>
+                      {[["todos", "Todos"], ["futebol", "Futebol"], ["modalidades", "Modalidades"]].map(([id, nome]) => {
+                        const n = [...aoVivo, ...tvAgora].filter((x) => daAba(id, x.mod)).length;
+                        return <button key={id} aria-pressed={abaVivo === id} onClick={() => { setAbaVivo(id); setJogoSel(null); }}>{f(nome)}{n > 0 && <span className="ct" translate="no">{n}</span>}</button>;
+                      })}
+                    </div>
+                  </div>
                   {/* 1) faixa de jogos: a decorrer primeiro, depois os que já acabaram e têm vídeos; cada um serve de filtro */}
                   {(() => {
                     // os vídeos só aparecem depois de escolher um jogo (ou «Outros vídeos», os que não se ligam a nenhum jogo)
@@ -2734,40 +2793,13 @@ export default function App() {
                     const sel = doSel?.vids.length ? doSel.key : null;
                     const grelha = sel ? doSel.vids : [];
                     // num domingo à tarde há centenas de jogos das distritais: aqui ficam os primeiros, os outros vêm-se na secção
-                    const faixa = blocos.lista.filter((b) => !(b.base > MAX_BASE && b.key !== sel && !b.vids.length));
-                    const escondidos = blocos.lista.length - faixa.length;
+                    const daqui = blocos.lista.filter((b) => daAba(abaVivo, b.jogo?.mod)), semResultado = tvAgora.filter((j) => daAba(abaVivo, j.mod));
+                    const faixa = daqui.filter((b) => !(b.base > MAX_BASE && b.key !== sel && !b.vids.length));
+                    const escondidos = daqui.length - faixa.length, outros = abaVivo === "modalidades" ? 0 : blocos.semJogo.length;
                     return (
                       <>
                         <ul className="livelist jvstrip">
-                          {faixa.map((b) => {
-                            const it = b.jogo;
-                            const sc = it?.score;
-                            // jogo sem resultados em direto ligados: o resultado do vídeo mais recente e o canal pela grelha do Zapping
-                            const placar = sc || placarDosVideos(b.vids);
-                            const tv = it ? (it.tv || tvDaGrelha(sc, zapping, it.upd || it.ts)) : (b.h && b.a ? tvDaGrelha({ h: b.h, a: b.a }, zapping, b.ult) : null);
-                            return (
-                              <li key={b.key}>
-                                <button className={`lcard ${b.live ? "" : "done"}`} aria-pressed={sel === b.key} disabled={!b.vids.length}
-                                  onClick={() => { setJogoSel(sel === b.key ? null : b.key); setNGrelha(12); }}>
-                                  <span className="lcomp">{sc ? <><Flag code={topicOf(it)} lang={lang} /> {leagueName(it.liga) || sc.comp}</> : b.comp || ui.otherVideos}</span>
-                                  <span className="lrow">
-                                    <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[0]?.logo && <Crest e={(it?.equipas || b.equipas)[0]} theme={theme} size={18} />}{sc ? sc.h : b.h}</span>
-                                    {placar && <b translate="no">{placar.hs}</b>}
-                                  </span>
-                                  <span className="lrow">
-                                    <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[1]?.logo && <Crest e={(it?.equipas || b.equipas)[1]} theme={theme} size={18} />}{sc ? sc.a : b.a}</span>
-                                    {placar && <b translate="no">{placar.as}</b>}
-                                  </span>
-                                  <span className="lfoot">
-                                    {sc && <span className={`lmin ${sc.ht || sc.pausa ? "pausa" : ""} ${sc.et || sc.pen ? "et" : ""}`} translate="no">{b.live ? minText(sc, lang, ui, now, it.upd || it.ts) : sc.ft ? minText(sc, lang, ui) : (sc.min || "")}</span>}
-                                    {b.live && evText(sc?.ult, lang) && <span key={evText(sc.ult, lang)} className="lult" title={evText(sc.ult, lang)}>{evText(sc.ult, lang)}</span>}
-                                    <span className={`jvn ${b.vids.length ? "" : "zero"}`} translate="no"><Play size={11} fill="currentColor" />{b.vids.length}</span>
-                                  </span>
-                                  {tv && <span className="ltv"><Tv tv={tv} /></span>}
-                                </button>
-                              </li>
-                            );
-                          })}
+                          {faixa.map((b) => cartaoJogo(b, sel))}
                           {escondidos > 0 && (
                             <li>
                               <button className="lcard jvall" onClick={() => { setSection("distritais"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
@@ -2776,7 +2808,7 @@ export default function App() {
                               </button>
                             </li>
                           )}
-                          {blocos.semJogo.length > 0 && (
+                          {outros > 0 && (
                             <li>
                               <button className="lcard done jvall" aria-pressed={sel === OUTROS} onClick={() => { setJogoSel(sel === OUTROS ? null : OUTROS); setNGrelha(12); }}>
                                 <span className="lcomp">{ui.otherVideos}</span>
@@ -2784,20 +2816,11 @@ export default function App() {
                               </button>
                             </li>
                           )}
-                          {tvAgora.map((z) => (
-                            <li key={`${z.casa}|${z.fora}|${z.inicio}`}>
-                              <div className="lcard next">
-                                <span className="lcomp">{f("Desde as {hora}", { hora: new Date(z.inicio).toLocaleTimeString(ui.locale, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }) })}{z.qualificador ? ` · ${z.qualificador}` : ""}</span>
-                                <span className="lrow"><span className="lteam" translate="no">{z.casa}</span></span>
-                                <span className="lrow"><span className="lteam" translate="no">{z.fora}</span></span>
-                                <span className="lfoot"><Tv tv={z} /></span>
-                              </div>
-                            </li>
-                          ))}
+                          {semResultado.map((j) => <li key={j.id}><CartaoComecou j={j} API={API} theme={theme} Tv={Tv} modName={modName} /></li>)}
                         </ul>
                         {/* 2) uma só grelha de vídeos, do mais recente para o mais antigo, que se ajusta à largura do ecrã */}
                         {!sel ? (
-                          (blocos.lista.length || blocos.semJogo.length || tvAgora.length ? null : <p className="cempty jvhint">{ui.noLive}</p>)
+                          (daqui.length || outros || semResultado.length ? null : <p className="cempty jvhint">{abaVivo === "modalidades" ? f("Não há jogos das modalidades a decorrer.") : ui.noLive}</p>)
                         ) : (
                           <>
                             <ul className="vlist jvgrid" aria-live="polite">
