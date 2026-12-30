@@ -3,8 +3,8 @@ import { PT_CSS } from "./Portugal.jsx";
 import { LANGS, LinguaCtx, useLingua, frase, lerLingua, guardarLingua } from "./linguas.js";
 import { criarTradutor } from "./tradutor.js";
 import { nomeFixo, pedacos } from "./nomes-fixos.js";
-import Proximos, { PROX_CSS, vistaDe } from "./Proximos.jsx";
-import { CartaoComecou, DEC_CSS, daGrelha, ehModalidade, useComecados } from "./Decorrer.jsx";
+import Proximos, { CLUBES, PROX_CSS, vistaDe } from "./Proximos.jsx";
+import { CartaoComecou, DEC_CSS, daGrelha, doClube, ehModalidade, useComecados } from "./Decorrer.jsx";
 import Distritais, { DIST_CSS, daBase, ehDistrital, naEscolha, lerEscolha, guardarEscolha, AO_VIVO as emDiretoPt } from "./Distritais.jsx";
 // o glossário só se carrega quando se abre a secção
 const Glossario = lazy(() => import("./Glossario.jsx"));
@@ -1670,7 +1670,6 @@ export default function App() {
   const [vN, setVN] = useState(20);
   const [aTocar, setATocar] = useState(null); // vídeo que está a tocar dentro do cartão
   const autoVid = true; // os vídeos tocam sempre sozinhos em miniatura (sem botão para desligar)
-  const [abaVivo, setAbaVivo] = useState("todos"); // «Jogos a decorrer»: todos, só o futebol ou só as modalidades
   const [jogoSel, setJogoSel] = useState(null); // jogo escolhido na faixa de jogos (null = todos os vídeos)
   const [nGrelha, setNGrelha] = useState(12); // vídeos mostrados na grelha antes de «Ver mais»
   const [capas, setCapas] = useState([]); // capas dos jornais desportivos de hoje (só as que são mesmo de hoje)
@@ -2235,18 +2234,21 @@ export default function App() {
   }, [ptJogos, distEscolha, query]);
   // jogos a decorrer, para a página inicial
   const aoVivo = useMemo(() => [...games.filter((it) => isLive(it.score, it.upd || it.ts, now) && !daBaseItem(it)), ...jogosBase], [games, now, jogosBase]);
-  // jogos que já começaram e de que o site não tem o resultado (os da televisão e os das modalidades): aparecem também nos
-  // «Jogos a decorrer», só com a hora a que começaram e o canal. (Os que ainda vão começar estão na faixa do topo)
-  const comecados = useComecados(API, section === "destaque" || section === "modalidades");
-  const tvAgora = useMemo(() => {
+  const futebolVivo = aoVivo.filter((it) => !ehModalidade(it.mod));
+  // jogos que já começaram e de que o site não tem o resultado: aparecem só com a hora a que começaram e o canal.
+  // Na Ronda (tvAgora), os de futebol da grelha de televisão; nas Modalidades, no Porto, no Benfica e no Sporting
+  // (modsAgora), os das modalidades. (Os que ainda vão começar estão na faixa do topo)
+  const comecados = useComecados(API, section === "modalidades" || !!CLUBES[section]);
+  const [tvAgora, modsAgora] = useMemo(() => {
     const agora = minuto * 60000;
     const q = query.trim().toLowerCase();
     const parecidas = (x, y) => eqSimil(x, y) > 0;
     const temos = [...jogosTodos, ...jogosBase, ...(ptJogos ? [...ptJogos.values()].map((j) => ({ ts: j.inicio || j.lidoEm, mod: j.mod, score: { h: j.casa, a: j.fora } })) : [])];
-    const lista = comecados || zapping.filter((z) => agora - z.inicio < duracaoTv(z.qualificador) * 60000).map(daGrelha);
-    return lista.filter((j) => j.inicio <= agora)
+    const semResultado = (lista, mods) => lista.filter((j) => j.inicio <= agora && ehModalidade(j.mod) === mods)
       .filter((j) => !q || `${j.h} ${j.a}`.toLowerCase().includes(q))
-      .filter((j) => !temos.some((it) => ehModalidade(it.mod) === ehModalidade(j.mod) && Math.abs((it.upd || it.ts) - j.inicio) < 5 * 3600e3 && parecidas(it.score.h, j.h) && parecidas(it.score.a, j.a)));
+      .filter((j) => !temos.some((it) => ehModalidade(it.mod) === mods && Math.abs((it.upd || it.ts) - j.inicio) < 5 * 3600e3 && parecidas(it.score.h, j.h) && parecidas(it.score.a, j.a)));
+    const grelha = zapping.filter((z) => agora - z.inicio < duracaoTv(z.qualificador) * 60000).map(daGrelha);
+    return [semResultado(grelha, false), semResultado(comecados || grelha, true)];
   }, [comecados, zapping, minuto, query, jogosTodos, jogosBase, ptJogos]);
 
   const videosVis = useMemo(() => videos.filter((v) => vFiltro === "all" || v.category === vFiltro || (vFiltro === "cards" && v.category === "red"))
@@ -2610,7 +2612,6 @@ export default function App() {
     </div>
   );
 
-  const daAba = (aba, mod) => aba === "todos" || ehModalidade(mod) === (aba === "modalidades");
   // o cartão de um jogo nos «Jogos a decorrer» (sel: a chave do jogo escolhido; os que têm vídeos escolhem-se)
   const cartaoJogo = (b, sel) => {
     const it = b.jogo;
@@ -2753,10 +2754,10 @@ export default function App() {
               </div>
             )}
 
-            {section === "modalidades" && (() => {
-              // os jogos das modalidades que estão a decorrer, da modalidade escolhida
-              const desta = (mod) => ehModalidade(mod) && (modFilter === "todas" || mod === modFilter);
-              const comResultado = blocos.lista.filter((b) => b.live && desta(b.jogo?.mod)), outros = tvAgora.filter((j) => desta(j.mod));
+            {(section === "modalidades" || CLUBES[section]) && (() => {
+              // os jogos das modalidades que estão a decorrer: os da modalidade escolhida, ou os do clube da secção
+              const daqui = (mod, h, a) => ehModalidade(mod) && (CLUBES[section] ? doClube(section, h) || doClube(section, a) : modFilter === "todas" || mod === modFilter);
+              const comResultado = blocos.lista.filter((b) => b.live && b.jogo && daqui(b.jogo.mod, b.jogo.score.h, b.jogo.score.a)), outros = modsAgora.filter((j) => daqui(j.mod, j.h, j.a));
               return comResultado.length + outros.length > 0 && (
                 <section className="livebar jv" aria-label={ui.liveNow}>
                   <div className="livehead"><span className="pulse"><i />{ui.liveNow}</span></div>
@@ -2771,19 +2772,11 @@ export default function App() {
             {section === "destaque" ? (
               <>
                 <section className="livebar jv" aria-label={ui.liveNow}>
-                  {(aoVivo.length > 0 || tvAgora.length > 0) && (
+                  {(futebolVivo.length > 0 || tvAgora.length > 0) && (
                     <div className="livehead">
                       <span className="pulse"><i />{ui.liveNow}</span>
                     </div>
                   )}
-                  <div className="abasvivo">
-                    <div className="seg" role="group" aria-label={ui.liveNow}>
-                      {[["todos", "Todos"], ["futebol", "Futebol"], ["modalidades", "Modalidades"]].map(([id, nome]) => {
-                        const n = [...aoVivo, ...tvAgora].filter((x) => daAba(id, x.mod)).length;
-                        return <button key={id} aria-pressed={abaVivo === id} onClick={() => { setAbaVivo(id); setJogoSel(null); }}>{f(nome)}{n > 0 && <span className="ct" translate="no">{n}</span>}</button>;
-                      })}
-                    </div>
-                  </div>
                   {/* 1) faixa de jogos: a decorrer primeiro, depois os que já acabaram e têm vídeos; cada um serve de filtro */}
                   {(() => {
                     // os vídeos só aparecem depois de escolher um jogo (ou «Outros vídeos», os que não se ligam a nenhum jogo)
@@ -2793,9 +2786,10 @@ export default function App() {
                     const sel = doSel?.vids.length ? doSel.key : null;
                     const grelha = sel ? doSel.vids : [];
                     // num domingo à tarde há centenas de jogos das distritais: aqui ficam os primeiros, os outros vêm-se na secção
-                    const daqui = blocos.lista.filter((b) => daAba(abaVivo, b.jogo?.mod)), semResultado = tvAgora.filter((j) => daAba(abaVivo, j.mod));
+                    // (só o futebol: as modalidades estão na secção delas e nas dos três clubes)
+                    const daqui = blocos.lista.filter((b) => !ehModalidade(b.jogo?.mod));
                     const faixa = daqui.filter((b) => !(b.base > MAX_BASE && b.key !== sel && !b.vids.length));
-                    const escondidos = daqui.length - faixa.length, outros = abaVivo === "modalidades" ? 0 : blocos.semJogo.length;
+                    const escondidos = daqui.length - faixa.length;
                     return (
                       <>
                         <ul className="livelist jvstrip">
@@ -2808,7 +2802,7 @@ export default function App() {
                               </button>
                             </li>
                           )}
-                          {outros > 0 && (
+                          {blocos.semJogo.length > 0 && (
                             <li>
                               <button className="lcard done jvall" aria-pressed={sel === OUTROS} onClick={() => { setJogoSel(sel === OUTROS ? null : OUTROS); setNGrelha(12); }}>
                                 <span className="lcomp">{ui.otherVideos}</span>
@@ -2816,11 +2810,20 @@ export default function App() {
                               </button>
                             </li>
                           )}
-                          {semResultado.map((j) => <li key={j.id}><CartaoComecou j={j} API={API} theme={theme} Tv={Tv} modName={modName} /></li>)}
+                          {tvAgora.map((j) => (
+                            <li key={j.id}>
+                              <div className="lcard next">
+                                <span className="lcomp">{f("Desde as {hora}", { hora: new Date(j.inicio).toLocaleTimeString(ui.locale, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" }) })}{j.comp ? ` · ${j.comp}` : ""}</span>
+                                <span className="lrow"><span className="lteam" translate="no">{j.h}</span></span>
+                                <span className="lrow"><span className="lteam" translate="no">{j.a}</span></span>
+                                <span className="lfoot"><Tv tv={j.tv} /></span>
+                              </div>
+                            </li>
+                          ))}
                         </ul>
                         {/* 2) uma só grelha de vídeos, do mais recente para o mais antigo, que se ajusta à largura do ecrã */}
                         {!sel ? (
-                          (daqui.length || outros || semResultado.length ? null : <p className="cempty jvhint">{abaVivo === "modalidades" ? f("Não há jogos das modalidades a decorrer.") : ui.noLive}</p>)
+                          (daqui.length || blocos.semJogo.length || tvAgora.length ? null : <p className="cempty jvhint">{ui.noLive}</p>)
                         ) : (
                           <>
                             <ul className="vlist jvgrid" aria-live="polite">

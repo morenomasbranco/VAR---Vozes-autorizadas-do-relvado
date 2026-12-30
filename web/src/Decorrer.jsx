@@ -1,10 +1,13 @@
-// «Jogos a decorrer»: os jogos que já começaram e de que o site não tem o resultado em direto (os da televisão e os das
-// modalidades, de /api/jogos/agora), com a hora a que começaram e o canal. No hóquei em patins vem também o resultado.
+// Os jogos das modalidades que já começaram e de que o site não tem o resultado em direto (/api/jogos/agora), com a hora a
+// que começaram e o canal: nas secções Modalidades, Porto, Benfica e Sporting. No hóquei em patins vem também o resultado.
 import { useEffect, useState } from "react";
 import { useLingua } from "./linguas.js";
 import { Emblema, rotuloDaProva } from "./Proximos.jsx";
 
 export const ehModalidade = (mod) => !!mod && mod !== "futebol";
+// é uma equipa do clube desta secção? (as equipas B também; o Benfica de Castelo Branco não)
+const EQUIPA = { porto: /^((f\.?c\.?|futebol clube do) )?porto( b)?$/i, benfica: /^((s\.?l\.?|sport lisboa e) )?benfica( b)?$/i, sporting: /^sporting( cp| clube de portugal)?( b)?$/i };
+export const doClube = (clube, nome) => EQUIPA[clube].test(String(nome || "").trim());
 const FUTEBOL = /^(fem|jun|juv|inic|sub|s\d|rev)/i;
 
 // a lista, relida de minuto a minuto enquanto «ligado». Se o servidor não a der, fica null e usa-se a grelha da televisão
@@ -46,7 +49,6 @@ export function CartaoComecou({ j, API, theme, Tv, modName }) {
 }
 
 export const DEC_CSS = `
-.apito .abasvivo{display:flex;justify-content:center;margin:0 0 9px}
 .apito .livebar.jv .lcard .lteam img{object-fit:contain;flex:none}
 .apito .livebar.jv .lcard.next .lteam{min-width:0;line-height:1.35}
 .apito .livebar.jv .lcard.next .lteam>span,.apito .livebar.jv .lcard.next .lcomp{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

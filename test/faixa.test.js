@@ -28,11 +28,12 @@ test("faixa: junta o canal a cada jogo, mesmo com os nomes escritos de outra man
       tv("Florida Panthers", "Tampa Bay Lightning", "26T23:00", "SportTV 2", "Hóquei no Gelo  Seniores"), tv("Santa Clara", "Est. Amadora", "27T15:30", "SportTV 1"), tv("AFS", "FC Porto", "27T14:00", "SportTV +")],
   });
   assert.deepEqual(ver(f.jogos(T0)), [
-    "Timberwolves - Thunder | NBA | SportTV 1", "Spurs - Bournemouth | Premier League | DAZN 1", "Man Utd - Everton | Premier League | —", "Panthers - Lightning | NHL | SportTV 2",
+    "Spurs - Bournemouth | Premier League | DAZN 1", "Man Utd - Everton | Premier League | —",
     "AVS - Porto B | Liga Portugal 2 | SportTV +", "Santa Clara - Estrela | Liga Portugal | SportTV 1", "C Palace - Arsenal | Premier League | DAZN 1",
-  ]); // (sem canal, a NBA e os campeonatos amadores ficam de fora; a Premier League entra)
-  assert.equal(f.jogos(T0).jogos[4].liga, "liga-2");
-  assert.deepEqual(f.jogos(T0).jogos.map((j) => j.dia), ["2026-12-26", "2026-12-26", "2026-12-26", "2026-12-26", "2026-12-27", "2026-12-27", "2026-12-27"]);
+  ]); // (só futebol; sem canal, os campeonatos amadores ficam de fora e a Premier League entra)
+  assert.equal(f.jogos(T0).jogos[2].liga, "liga-2");
+  assert.deepEqual(f.jogos(T0).jogos.map((j) => j.dia), ["2026-12-26", "2026-12-26", "2026-12-27", "2026-12-27", "2026-12-27"]);
+  assert.deepEqual(ver(f.modalidades(T0)), ["Timberwolves - Thunder | NBA | SportTV 1", "Hornets - Hawks | NBA | —", "Panthers - Lightning | NHL | SportTV 2"]);
 });
 
 test("faixa: os jogos da televisão das outras ligas levam a competição e os emblemas das outras ligas da ESPN", async () => {
@@ -42,7 +43,8 @@ test("faixa: os jogos da televisão das outras ligas levam a competição e os e
   });
   assert.deepEqual(await f.lerLigas(T0), []);
   const r = f.jogos(T0);
-  assert.deepEqual(ver(r), ["Sheffield Utd - Boro | Championship | SportTV 1", "Kilmarnock - Rangers | Liga escocesa | SportTV 1", "Benfica - CS São João | Futsal · Sub-19 | Canal11"]);
+  assert.deepEqual(ver(r), ["Sheffield Utd - Boro | Championship | SportTV 1", "Kilmarnock - Rangers | Liga escocesa | SportTV 1"]);
+  assert.deepEqual(ver(f.modalidades(T0)), ["Benfica - CS São João | Futsal · Sub-19 | Canal11"]);
   assert.deepEqual([r.jogos[0].pais, r.jogos[1].pais, r.jogos[0].lh], ["gb-eng", "gb-sct", ["https://a.espncdn.com/i/teamlogos/soccer/500/701.png"]]);
   assert.equal(f.estado().jogos, 3);
 });
@@ -62,7 +64,7 @@ test("faixa: um jogo que começa sai, depois de amanhã não entra, e não se co
 test("faixa: o emblema é o do próprio clube, e fora do futebol só o dos clubes portugueses", () => {
   const D = { Benfica: { nome: "Benfica", logo: "slb", pais: "pt" }, "Benfica de Castelo Branco": { nome: "Benfica", logo: "slb", pais: "pt" }, Magdeburg: { nome: "Magdeburg", logo: "fcm", pais: "de" }, Porto: { nome: "Porto", logo: "fcp", pais: "pt" } };
   const f = faixaCom({ emblemas: { find: (n) => D[n] || null }, logoPt: (n) => (/Castelo/.test(n) ? "/api/distritais/logo?nome=bcb" : null), tv: [tv("Benfica", "Magdeburg", "26T18:00", "BTV", "Andebol"), tv("Benfica de Castelo Branco", "Porto B", "26T19:00", "Canal11")] });
-  assert.deepEqual(f.jogos(T0).jogos.map((j) => [j.lh, j.la]), [[["slb"], []], [["/api/distritais/logo?nome=bcb"], ["fcp"]]]);
+  assert.deepEqual([...f.modalidades(T0).jogos, ...f.jogos(T0).jogos].map((j) => [j.lh, j.la]), [[["slb"], []], [["/api/distritais/logo?nome=bcb"], ["fcp"]]]);
 });
 
 test("faixa das distritais: só as da associação e da competição escolhidas, com o canal da televisão ou do YouTube", () => {
@@ -166,8 +168,8 @@ test("modalidades: as de hoje e de amanhã, com ou sem canal; as que já começa
     "HC Braga - FC Porto | Campeonato Placard | FPP TV", "SC Tomar - OC Barcelos | Campeonato Placard | SportTV 3", "Barcelos - Óquei | Hóquei em patins | Canal11", "Bath - Sale | Rugby | SportTV 4",
     "ABC de Braga - Vitória SC | Campeonato Betclic Masculino | —", "Lombos - Caxinas | Futsal · Sub-19 | Canal11", "76ers - Bulls | NBA | —",
   ]);
-  // na faixa geral entra o que dá num canal, mas não as transmissões na internet das federações
-  assert.ok(!nomes(f.jogos(T0)).some((x) => /HC Braga/.test(x)) && nomes(f.jogos(T0)).some((x) => /Tomar/.test(x)));
+  // na faixa geral (a da Ronda pela atualidade) só entra futebol
+  assert.deepEqual(nomes(f.jogos(T0)), ["Aston Villa - Leeds | Futebol | DAZN 1", "Chelsea - Fulham | Premier League | —"]);
   assert.deepEqual(f.agora(T0).jogos, []);
   const r = f.agora(em("26T15:40"));
   assert.deepEqual(nomes(r), ["Aston Villa - Leeds | Futebol | DAZN 1", "HC Braga - FC Porto | Campeonato Placard | FPP TV", "SC Tomar - OC Barcelos | Campeonato Placard | SportTV 3", "Barcelos - Óquei | Hóquei em patins | Canal11", "Bath - Sale | Rugby | SportTV 4"]);
@@ -190,4 +192,9 @@ test("faixa de um clube: as equipas B, o mesmo jogo com a casa trocada num campo
   assert.deepEqual([b.a, taca.h, taca.tv.canal, taca.lh, taca.la], ["Sporting B", "Porto", "Sport TV", ["https://a.espncdn.com/fcp.png"], ["https://x/slb.png"]]);
   assert.equal(f.clube("benfica", T0).jogos.length, 2);
   assert.ok(!f.modalidades(T0).jogos.some((j) => /Benfica/.test(j.h))); // a equipa B é futebol, não é outra modalidade
+});
+
+test("faixa: o mesmo jogo da Liga Portugal na ESPN e na federação aparece uma só vez", () => {
+  const f = faixaCom({ espn: [espn(1, "Sporting", "Santa Clara", "Liga Portugal", "27T20:30")], pt: [pt("a", "Sporting", "Santa Clara", "Liga Portugal Betclic", "27T20:30")] });
+  assert.deepEqual([nomes(f.jogos(T0)), nomes(f.clube("sporting", T0))], [["Sporting - Santa Clara | Liga Portugal | —"], ["Sporting - Santa Clara | Liga Portugal | —"]]);
 });

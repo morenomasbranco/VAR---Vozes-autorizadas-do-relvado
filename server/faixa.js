@@ -5,8 +5,8 @@
 //   não são das ligas do site (o Championship, a liga escocesa, a Champions asiática…);
 // - a grelha de televisão do zerozero, que diz o canal.
 // - as agendas dos três grandes e das federações das modalidades (sources/modalidades.js).
-// Na faixa geral entram os jogos com transmissão e, mesmo sem ela, os das ligas de futebol que o site segue e os das provas
-// nacionais de Portugal. As outras secções têm a sua: distritais(); clube(), com os jogos da semana do Porto, do Benfica ou do
+// Na faixa geral, só com futebol, entram os jogos com transmissão e, mesmo sem ela, os das ligas que o site segue e os das
+// provas nacionais de Portugal. As outras secções têm a sua: distritais(); clube(), com os jogos da semana do Porto, do Benfica ou do
 // Sporting em todas as modalidades; e modalidades(), com todas as de hoje e de amanhã. agora() dá os que já começaram e de que
 // o site não tem o resultado em direto, para os «Jogos a decorrer».
 import { norm, slug, sleep, formatador } from "./util.js";
@@ -49,7 +49,7 @@ export const doisDias = (agora) => dias(agora, 2);
 // as provas nacionais que entram mesmo sem canal, com o nome da liga no ligas.json (para o filtro das ligas do site)
 const NACIONAIS = [
   [/^(liga portugal 2|liga 2|segunda liga|ii liga)/, "Liga 2"],
-  [/^(primeira liga|liga portugal|liga betclic)$/, "Liga Portugal"],
+  [/^(primeira liga|liga portugal|liga betclic|liga portugal betclic)$/, "Liga Portugal"],
   [/^liga 3/, "Liga 3"], [/^campeonato de portugal/, null], [/^(liga bpi|campeonato nacional feminino)/, "Liga BPI"],
   [/^taca de portugal/, "Taça de Portugal"], [/^taca da liga/, null], [/^supertaca/, "Supertaça"], [/revelacao|next gen/, "Liga Portugal Next Gen"],
 ];
@@ -212,7 +212,7 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
     };
     for (const j of entra(agenda.daEspn())) por({ ...j, liga: slug(j.comp), segue: j.mod === "futebol" });
     for (const j of entra(portugal(DIAS + 1, agora))) {
-      const nac = nacional(j), igual = nac ? melhor(j, lista) : null;
+      const nac = nacional(j), igual = j.distrital ? null : melhor(j, lista);
       if (igual) continue; // a Liga Portugal e a Taça também vêm da ESPN
       por({ ...j, segue: !!nac, ...(nac?.[1] ? { liga: slug(nac[1]) } : {}) });
     }
@@ -235,7 +235,7 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
   const comLogos = (j) => sair({ ...j, logosH: logos(j.h, j.mod, j.lh), logosA: logos(j.a, j.mod, j.la) });
   const vista = (chave, agora, serve) => guardado(chave, agora, () => cortar(tudo(agora).filter(serve).map(comLogos)));
 
-  const jogos = (agora = Date.now()) => { const d = doisDias(agora); return vista("geral", agora, (j) => ((j.tv && !j.tv.url) || j.segue) && dentro(j, agora, d)); };
+  const jogos = (agora = Date.now()) => { const d = doisDias(agora); return vista("geral", agora, (j) => j.mod === "futebol" && ((j.tv && !j.tv.url) || j.segue) && dentro(j, agora, d)); };
   // os jogos de um dos três clubes nos próximos sete dias, em todas as modalidades (as equipas B e os juniores também)
   const clube = (c, agora = Date.now()) => { const d = dias(agora, DIAS + 1); return vista(`clube|${c}`, agora, (j) => (j.ch === c || j.ca === c) && !j.distrital && dentro(j, agora, d)); };
   // as modalidades de hoje e de amanhã, com ou sem transmissão (os escalões de formação, só quando dão na televisão)
