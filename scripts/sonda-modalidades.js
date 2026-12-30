@@ -4,6 +4,5 @@ const ler = async (u) => { const r = await fetch(u, { headers: { "User-Agent": U
 const [, pag] = await ler("https://www.fcporto.pt/pt/agenda");
 const js = pag.match(/\/js\/app\.[a-f0-9]+\.js/)?.[0], [st, t] = await ler("https://www.fcporto.pt" + js);
 console.log("PÁG", js, st, t.length);
-const vistos = new Set();
-for (const m of t.matchAll(/(agenda|calendar|event)s?\/|\/v2\/|startDate|start_date|from_date|date_from/gi)) { const k = Math.floor(m.index / 400); if (vistos.has(k)) continue; vistos.add(k); if (vistos.size > 40) break; console.log("PÁG", m.index, JSON.stringify(t.slice(Math.max(0, m.index - 160), m.index + 240))); }
+for (const [re, a, b] of [[/occurrences\?locale/g, 1200, 900], [/apiInfo\s*[:=]/g, 60, 400], [/bundle:"/g, 200, 300], [/api\.app\.fcporto/g, 200, 300]]) for (const m of [...t.matchAll(re)].slice(0, 3)) console.log("PÁG", re.source, m.index, JSON.stringify(t.slice(Math.max(0, m.index - a), m.index + b)));
 process.exit(0);
