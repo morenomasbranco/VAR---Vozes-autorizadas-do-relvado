@@ -59,8 +59,8 @@ test("modalidades: uma fonte que falha não estraga as outras, e fica com o que 
 });
 
 test("modalidades: nomes das equipas, competições e clubes", () => {
-  assert.deepEqual(["CJ A. GARRETT /GESTI DOURO UAE", "SPORTING CP  'A'", "FC PORTO  'B'", "CF OS BELENENSES / ESFERA AM", "B.E.C.A.", "Vitória SC", "CD SANTA CLARA"].map((n) => nomeEquipa(n)), ["CJ A. Garrett", "Sporting CP", "FC Porto B", "CF os Belenenses", "B.E.C.A.", "Vitória SC", "CD Santa Clara"]);
-  assert.deepEqual(["Torneio Memorial Pedro Raimundo | 2026 - Semi Final (M)", "Basquetebol · Liga Betclic · Fase regular, Jornada 12", "Allianz Cup · Meias-finais", "Segunda Liga 26/27 - Jornada 16 (M)", "Jornada 3", null].map(provaLimpa), ["Torneio Memorial Pedro Raimundo · Semi Final", "Liga Betclic", "Allianz Cup · Meias-finais", "Segunda Liga", null, null]);
+  assert.deepEqual(["CJ A. GARRETT /GESTI DOURO UAE", "SPORTING CP  'A'", "FC PORTO  'B'", "CF OS BELENENSES / ESFERA AM", "B.E.C.A.", "Vitória SC", "CD SANTA CLARA", "BSA-GALP"].map((n) => nomeEquipa(n)), ["CJ A. Garrett", "Sporting CP", "FC Porto B", "CF os Belenenses", "B.E.C.A.", "Vitória SC", "CD Santa Clara", "BSA-Galp"]);
+  assert.deepEqual(["Torneio Memorial Pedro Raimundo | 2026 - Semi Final (M)", "Basquetebol · Liga Betclic · Fase regular, Jornada 12", "Allianz Cup · Meias-finais", "Segunda Liga 26/27 - Jornada 16 (M)", "Jornada 3", null, "LIGA BPI 26/27", "TAÇA CEV · 1/8 FINAL"].map(provaLimpa), ["Torneio Memorial Pedro Raimundo · Meia-final", "Liga Betclic", "Allianz Cup · Meias-finais", "Segunda Liga", null, null, "Liga BPI", "Taça CEV · 1/8 Final"]);
   assert.deepEqual(["Benfica", "SL Benfica B", "Sport Lisboa e Benfica", "S.L. Benfica Sub-23", "FC Porto", "Porto B", "Futebol Clube do Porto", "Sporting", "Sporting CP", "Sporting Clube de Portugal", "Sporting CP - Futebol SAD"].map(clubeDe), [..."bbbb"].map(() => "benfica").concat(Array(3).fill("porto"), Array(4).fill("sporting")));
   assert.deepEqual(["Benfica de Castelo Branco", "Sport Lisboa e Olivais", "SIM Porto Salvo", "Porto Santo", "Sporting de Espinho", "Sporting Braga", "Sporting KC", "SC Braga"].map(clubeDe), Array(8).fill(null));
 });

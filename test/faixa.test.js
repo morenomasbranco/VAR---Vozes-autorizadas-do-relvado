@@ -37,12 +37,12 @@ test("faixa: junta o canal a cada jogo, mesmo com os nomes escritos de outra man
 
 test("faixa: os jogos da televisão das outras ligas levam a competição e os emblemas das outras ligas da ESPN", async () => {
   const f = faixaCom({
-    outras: [evento("70", "eng.2", "Sheffield Utd", "Middlesbrough", "2026-12-26T12:30Z"), evento("71", "eng.2", "QPR", "Bristol City", "2026-12-26T15:00Z"), evento("72", "sco.1", "Kilmarnock", "Rangers", "2026-12-26T17:45Z"), evento("73", "eng.2", "Leeds", "Já Começou", "2026-12-26T00:00Z", "in")],
+    outras: [evento("70", "eng.2", "Sheffield Utd", "Boro", "2026-12-26T12:30Z"), evento("71", "eng.2", "QPR", "Bristol City", "2026-12-26T15:00Z"), evento("72", "sco.1", "Kilmarnock", "Rangers", "2026-12-26T17:45Z"), evento("73", "eng.2", "Leeds", "Já Começou", "2026-12-26T00:00Z", "in")],
     tv: [tv("Sheffield United", "Middlesbrough", "26T12:30", "SportTV 1"), tv("Kilmarnock", "Rangers", "26T17:45", "SportTV 1"), tv("Benfica", "CS São João", "26T19:00", "Canal11", "Futsal  Jun.A S19")],
   });
   assert.deepEqual(await f.lerLigas(T0), []);
   const r = f.jogos(T0);
-  assert.deepEqual(ver(r), ["Sheffield Utd - Middlesbrough | Championship | SportTV 1", "Kilmarnock - Rangers | Liga escocesa | SportTV 1", "Benfica - CS São João | Futsal · Sub-19 | Canal11"]);
+  assert.deepEqual(ver(r), ["Sheffield Utd - Boro | Championship | SportTV 1", "Kilmarnock - Rangers | Liga escocesa | SportTV 1", "Benfica - CS São João | Futsal · Sub-19 | Canal11"]);
   assert.deepEqual([r.jogos[0].pais, r.jogos[1].pais, r.jogos[0].lh], ["gb-eng", "gb-sct", ["https://a.espncdn.com/i/teamlogos/soccer/500/701.png"]]);
   assert.equal(f.estado().jogos, 3);
 });
@@ -173,4 +173,21 @@ test("modalidades: as de hoje e de amanhã, com ou sem canal; as que já começa
   assert.deepEqual(nomes(r), ["Aston Villa - Leeds | Futebol | DAZN 1", "HC Braga - FC Porto | Campeonato Placard | FPP TV", "SC Tomar - OC Barcelos | Campeonato Placard | SportTV 3", "Barcelos - Óquei | Hóquei em patins | Canal11", "Bath - Sale | Rugby | SportTV 4"]);
   assert.deepEqual([r.jogos[1].hs, r.jogos[1].as, "hs" in r.jogos[2]], [2, 4, false]);
   assert.deepEqual(nomes(f.agora(em("26T17:30"))), ["ABC de Braga - Vitória SC | Campeonato Betclic Masculino | —"]);
+});
+
+test("faixa de um clube: as equipas B, o mesmo jogo com a casa trocada num campo neutro, e o adversário com outro nome na televisão", () => {
+  const f = faixaCom({
+    espn: [espn(1, "Benfica B", "Sporting B U21", "Liga Portugal 2", "26T18:00"), { ...espn(2, "Porto", "Benfica", "Taça da Liga", "29T20:15"), lh: "https://a.espncdn.com/fcp.png", la: null }],
+    mods: [
+      mo("slb:1", "SL Benfica", "FC Porto", "futebol", "Taça da Liga", "29T20:15", { marca: "Futebol", lh: "https://x/slb.png", tv: { canal: "Sport TV" } }),
+      mo("fpb:1", "Sporting CP", "GDRAR REMAX Évora", "basquetebol", "Liga Betclic Feminina", "26T15:30", { marca: "Basquetebol feminino" }),
+      mo("scp:1", "Sporting CP", "Rio Maior", "futsal", "Liga", "26T15:30", { marca: "Futsal" }),
+    ],
+    tv: [parseLinha("Benfica (B) x Sporting (B) - 26/12 18:00 - BTv", T0), tv("Sporting", "GDR André de Resende", "26T15:30", "SportTV 3", "Basket Feminino")],
+  });
+  assert.deepEqual(nomes(f.clube("sporting", T0)), ["Sporting CP - GDRAR REMAX Évora | Liga Betclic Feminina | SportTV 3", "Sporting CP - Rio Maior | Liga | —", "Benfica B - Sporting B | Liga Portugal 2 | BTv"]);
+  const [b, taca] = f.clube("benfica", T0).jogos;
+  assert.deepEqual([b.a, taca.h, taca.tv.canal, taca.lh, taca.la], ["Sporting B", "Porto", "Sport TV", ["https://a.espncdn.com/fcp.png"], ["https://x/slb.png"]]);
+  assert.equal(f.clube("benfica", T0).jogos.length, 2);
+  assert.ok(!f.modalidades(T0).jogos.some((j) => /Benfica/.test(j.h))); // a equipa B é futebol, não é outra modalidade
 });

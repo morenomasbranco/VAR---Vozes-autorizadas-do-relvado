@@ -159,11 +159,21 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
       return notaEquipa(t[outra], j[outra]) >= 0.5 || (t.marcas === j.marcas && !t.marcas.includes("j"));
     })) || null;
   }
+  // o jogo da lista que é o mesmo que t, com t virado se lá a equipa da casa for a outra: num campo neutro, cada clube põe-se
+  // a si próprio em casa. (Só com os três clubes, com as duas equipas iguais e à mesma hora)
+  function encontrar(t, lista) {
+    const j = melhor(t, lista) || melhorDoClube(t, lista);
+    if (j || (!t.ch && !t.ca)) return j && [j, t];
+    const v = { ...t, h: t.a, a: t.h, ph: t.pa, pa: t.ph, ch: t.ca, ca: t.ch, lh: t.la, la: t.lh, hp: null, rigor: true };
+    const k = melhor(v, lista.filter((x) => Math.abs(x.inicio - t.inicio) <= 20 * 60e3));
+    return k && [k, v];
+  }
 
   const porComecar = (j, agora) => (j.semHora ? j.inicio > agora - 3 * H : j.inicio > agora); // (sem hora marcada, a FPF põe as 15:00)
   const dentro = (j, agora, d) => !!j.inicio && d.includes(diaLisboa(j.inicio)) && porComecar(j, agora);
+  const semU21 = (n) => n.replace(/ B U-?2[13]$/, " B"); // («Sporting B U21» na ESPN)
   const sair = (j) => ({
-    id: j.id, h: j.h, a: j.a, lh: j.logosH, la: j.logosA, comp: provaCurta(j.comp) || rotuloDaMarca(j.marca), ...(j.comp && /f/.test(j.marcas) && !FEM.test(norm(j.comp)) ? { fem: true } : {}), pais: j.pais || null, mod: j.mod, inicio: j.inicio, dia: diaLisboa(j.inicio),
+    id: j.id, h: semU21(j.h), a: semU21(j.a), lh: j.logosH, la: j.logosA, comp: provaCurta(j.comp) || rotuloDaMarca(j.marca), ...(j.comp && /f/.test(j.marcas) && !FEM.test(norm(j.comp)) ? { fem: true } : {}), pais: j.pais || null, mod: j.mod, inicio: j.inicio, dia: diaLisboa(j.inicio),
     ...(j.semHora ? { semHora: true } : {}), ...(j.liga ? { liga: j.liga } : {}), ...(j.tv ? { tv: j.tv } : {}),
   });
   const porHora = (a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : !!a.semHora - !!b.semHora || a.inicio - b.inicio);
@@ -206,17 +216,17 @@ export function createFaixa({ agenda, zapping = () => [], portugal = () => [], d
     }
     for (const j of modalidades?.jogos() || []) {
       if (!cabe(j) || (!porComecar(j, agora) && acaba(j) < agora)) continue;
-      const p = preparar({ ...j, rigor: true }), x = melhor(p, lista) || melhorDoClube(p, lista);
-      if (x) completar(x, p); else por({ ...p, oficial: true, segue: false });
+      const p = preparar({ ...j, rigor: true }), igual = encontrar(p, lista);
+      if (igual) completar(...igual); else por({ ...p, oficial: true, segue: false });
     }
     for (const j of entra(outras)) if (!ids.has(j.id)) por({ ...j, segue: false });
     for (const t of zapping()) {
       const mod = modDaMarca(t.qualificador) || (/^(fem|jun|juv|inic|sub|s\d|rev)/.test(norm(t.qualificador)) ? "futebol" : `outra:${norm(t.qualificador)}`);
       const x = { id: `tv:${norm(t.casa)}|${norm(t.fora)}|${t.inicio}`, h: t.casa, a: t.fora, comp: null, marca: t.qualificador, mod, pais: null, inicio: t.inicio };
       if (!cabe(x) || (x.inicio <= agora && acaba(x) < agora)) continue;
-      const p = preparar(x), j = melhor(p, lista);
-      if (j?.tv?.url) j.tv = null; // (o canal vale mais do que a transmissão na internet que a federação indica)
-      if (j) completar(j, { ...p, tv: canal(t) }); else por({ ...p, tv: canal(t) });
+      const p = { ...preparar(x), tv: canal(t) }, igual = encontrar(p, lista);
+      if (igual?.[0].tv?.url) igual[0].tv = null; // (o canal vale mais do que a transmissão na internet que a federação indica)
+      if (igual) completar(...igual); else por(p);
     }
     return lista;
   });

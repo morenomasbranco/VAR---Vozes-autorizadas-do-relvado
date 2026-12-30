@@ -50,21 +50,27 @@ function marcaDe(mod, nome, pistas) {
 // o nome de uma equipa sem o patrocinador e sem maiúsculas a mais: «PÓVOA AC /BODEGÃO/CCR» → «Póvoa AC», «SL BENFICA  'B'» → «SL Benfica B»
 const LIGACAO = new Set(["de", "do", "da", "dos", "das", "e", "os", "as"]);
 const CURTAS = new Set(["mar", "são", "sao", "boa", "rio", "sul", "vil", "dom", "pés"]);
+// «CD SANTA CLARA» → «CD Santa Clara» (só quando está tudo em maiúsculas; as palavras até três letras são siglas)
+function minusculas(n) {
+  if (n !== n.toUpperCase() || !/\p{L}{4}/u.test(n)) return n;
+  return n.toLowerCase().split(" ").map((w, i) => {
+    if (i && LIGACAO.has(w)) return w;
+    if (/\./.test(w)) return w.toUpperCase();
+    return w.split("-").map((p) => (/^\p{L}{1,3}$/u.test(p) && !CURTAS.has(p) ? p.toUpperCase() : p.replace(/\p{L}/u, (c) => c.toUpperCase()))).join("-");
+  }).join(" ");
+}
 // (sigla: a fonte só escreve em maiúsculas as siglas, como «CENAP», e por isso ficam)
 export function nomeEquipa(s, sigla = false) {
   const n = texto(s).replace(/^(.{3,}?)\s*\/.*$/, "$1").replace(/\s*-?\s*['"‘’]A['"‘’]\s*$/i, "").replace(/\s*['"‘’]([B-D])['"‘’]\s*$/i, " $1").trim();
-  if (sigla || n !== n.toUpperCase() || !/\p{L}{4}/u.test(n)) return n;
-  return n.toLowerCase().split(" ").map((w, i) => {
-    if (i && LIGACAO.has(w)) return w;
-    if (/^\p{L}{1,3}$/u.test(w) && !CURTAS.has(w)) return w.toUpperCase();
-    return /\./.test(w) ? w.toUpperCase() : w.replace(/\p{L}/u, (c) => c.toUpperCase());
-  }).join(" ");
+  return sigla ? n : minusculas(n);
 }
+// «LIGA BPI» → «Liga BPI», «PARTICULARES SELECOES NACIONAIS» → «Particulares Seleções Nacionais»
+const provaMinuscula = (s) => minusculas(s).replace(/Selecoes/g, "Seleções");
 // «Campeonato Nacional Liga Feminina | 26/27 - Jornada 13 (F)» → «Campeonato Nacional Liga Feminina»
 export function provaLimpa(s) {
   const partes = texto(s).replace(/\s*\((M|F)\)\s*$/, "").replace(/\s*\|?\s*(20)?\d\d\/(20)?\d\d\b/g, "").replace(/\s*\|\s*20\d\d\b/, "").split(/\s+[-–·|]\s+|,\s+(?=Jornada)/)
     .map((p) => p.trim()).filter((p) => p && !/^(jornada|fase regular|regular)\b|^\d+\.?ª? jornada$/i.test(p) && !(modDe(p) && norm(NOME[modDe(p)]) === norm(p)));
-  return partes.length ? partes.slice(0, 2).join(" · ") : null;
+  return partes.length ? provaMinuscula(partes.slice(0, 2).join(" · ")).replace(/\bSemi[ -]Final\b/i, "Meia-final") : null;
 }
 // as duas equipas de «FC Porto vs CD Fiães»
 function par(s) {
@@ -195,7 +201,7 @@ async function andebol({ pedir, dentro }) {
     const inicio = deLisboa(...dia, ...(hora || [15, 0])), prova = texto(x.PROVA).replace(/^PO\w+\s*-?\s*/, "");
     if (!dentro(inicio) || PEQUENOS.test(norm(prova))) continue;
     out.push(jogo(`fpa:${x.ID_PROVA_JOGO}|${x.JOG_NUM_JOGO}`, [nomeEquipa(x.EQUIPA_CASA), nomeEquipa(x.EQUIPA_FORA)], inicio, "andebol", {
-      comp: acentuar(prova), marca: marcaDe("andebol", null, `${prova} ${x.PRO_SEXO === "F" ? "feminino" : ""}`), ...(hora ? {} : { semHora: true }),
+      comp: provaMinuscula(acentuar(prova)), marca: marcaDe("andebol", null, `${prova} ${x.PRO_SEXO === "F" ? "feminino" : ""}`), ...(hora ? {} : { semHora: true }),
     }));
   }
   return out;
@@ -251,7 +257,7 @@ export function lerHoquei(html, dentro) {
     const [h, lh] = lado("teamHome", "</div>\\s*</div>"), [a, la] = lado("teamAway", "</div>\\s*</div>\\s*</td>");
     if (!h || !a) continue;
     const url = um(/class="tvGame">[\s\S]*?<a href="(https?:[^"]+)"/, l), onde = /fpp\.pt/.test(url || "") ? "FPP TV" : /youtu/.test(url || "") ? "YouTube" : "Online";
-    const nome = acentuar(comp.replace(/^(\d) Divisao (.+)$/, "$1.ª Divisão · $2").replace(/^Campeonato Placard - Fase Regular$/, "Campeonato Placard").replace(/ - Fase Regular$/, ""));
+    const nome = acentuar(comp.replace(/^(\d) Divisao (.+)$/, "$1.ª Divisão · $2").replace(/^Campeonato Placard - Fase Regular$/, "Campeonato Placard").replace(/ - Fase Regular\b/, "").replace(/ - (?=Espanha$|It[aá]lia$)/, ", "));
     out.push(jogo(`hp:${id}`, [h, a], inicio, "hoquei_patins", { hp: id, comp: nome, marca: marcaDe("hoquei_patins", null, /iberdrola|femm|reina|women/i.test(comp) ? "feminino" : comp), pais, lh: lh && lh, la: la && la, ...(url ? { tv: { canal: onde, nome: onde, logo: null, cor: null, url: url } } : {}) }));
   }
   return out;
