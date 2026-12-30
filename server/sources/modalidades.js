@@ -103,7 +103,9 @@ const jogo = (id, [h, a], inicio, mod, x) => ({ id: id, h, a, inicio, mod, comp:
 // FC Porto: o calendário que o clube publica para o telemóvel, com todas as equipas
 async function porto({ pedir, dentro }) {
   const out = [];
+  let eventos = 0;
   await aosBocados((await pedir("https://api.app.fcporto.pt/v2/calendars/fcporto.ics")).body, "BEGIN:VEVENT", (bruto) => {
+    eventos++;
     const m = bruto.match(/^DTSTART[^:\n]*:(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)\d\d(Z?)/m);
     if (!m) return;
     const n = m.slice(1, 6).map(Number), inicio = m[6] ? Date.UTC(n[0], n[1] - 1, n[2], n[3], n[4]) : deLisboa(...n);
@@ -115,6 +117,7 @@ async function porto({ pedir, dentro }) {
     if (!equipas || !cat || PEQUENOS.test(norm(escalao)) || !equipas.some((x) => clubeDe(x) === "porto")) return;
     out.push(jogo(`fcp:${um(/^UID:(.+)$/m, e)?.trim() || `${inicio}|${equipas}`}`, equipas, inicio, mod || "outra", { marca: marcaDe(mod, texto(cat), escalao.replace(/(\d)([a-z])/gi, "$1 $2")) }));
   });
+  if (!eventos) throw new Error("o calendário do FC Porto veio vazio"); // (às vezes responde sem nada, e sem dizer que falhou)
   return out;
 }
 
@@ -310,6 +313,8 @@ export function createModalidades({ log = () => {}, buscar = fetch, esperar = sl
     for (const f of nomes) {
       try {
         const jogos = await fontes[f]({ pedir, dentro, agora, esperar });
+        // uma fonte que tinha jogos por realizar e de repente não traz nenhum falhou, mesmo que não o diga
+        if (!jogos.length && porFonte.get(f)?.some((j) => j.inicio > agora)) throw new Error("não trouxe nenhum jogo");
         porFonte.set(f, soltar([...new Map(jogos.map((j) => [j.id, j])).values()])); // (cópias: senão cada nome prendia na memória o bocado de página de onde saiu)
         estado[f] = { jogos: porFonte.get(f).length, lido: Date.now(), erro: null };
       } catch (e) { falhadas.push(f); estado[f] = { ...estado[f], erro: e.message }; }
