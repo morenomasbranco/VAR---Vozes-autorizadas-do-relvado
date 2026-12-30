@@ -54,6 +54,11 @@ test("modalidades: uma fonte que falha não estraga as outras, e fica com o que 
   const m = criar(/fcporto|getAgenda/);
   assert.deepEqual(await m.ler(undefined, T0), ["andebol", "porto"]);
   assert.deepEqual([ver(m, "fcp").length, ver(m, "slb").length, m.estado().porto.erro, m.estado().benfica.erro], [0, 2, "timeout", null]);
+  let mudo = false;
+  const vazio = createModalidades({ buscar: async (u) => (mudo ? new Response("") : /fcporto/.test(u) ? new Response("BEGIN:VCALENDAR") : site()(u)), esperar: async () => {} });
+  assert.deepEqual(await vazio.ler(["porto", "benfica"], T0), ["porto"]); // um calendário vazio é uma falha
+  mudo = true;
+  assert.deepEqual([await vazio.ler(["benfica"], T0 + 60e3), ver(vazio, "slb").length], [["benfica"], 2]); // e não apaga os jogos que já se sabiam
   const v = m.versao();
   await m.ler(["benfica"], T0 + 60e3);
   assert.ok(ver(m, "slb").length === 2 && m.versao() > v);
