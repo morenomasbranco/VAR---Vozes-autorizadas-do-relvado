@@ -425,7 +425,7 @@ app.get(["/api/videos/latest", "/videos/latest"], (req, res) => {
   res.json(lista.map((v) => ({
     video_id: v.video_id, title: v.title, thumbnail: v.thumbnail, video_url: v.video_url, reddit_url: v.reddit_url,
     category: v.category, teams: v.teams, home_team: v.home_team, away_team: v.away_team, score: v.score, scorer_side: v.scorer_side,
-    player: v.player, minute: v.minute, opponent: v.opponent, competition: v.competition, liga: v.liga, paisTema: v.paisTema, equipas: v.equipas,
+    player: v.player, minute: v.minute, opponent: v.opponent, equipa: v.equipa || undefined, detalhe: v.detalhe || undefined, competition: v.competition, liga: v.liga, paisTema: v.paisTema, equipas: v.equipas,
     source: v.subreddit ? `r/${v.subreddit}` : v.canal === "vsports" ? "VSPORTS" : v.canal === "sporttv" ? "Sport TV" : v.canal === "streamain" ? "Streamain" : /^ig:/.test(v.canal || "") ? `@${v.canal.slice(3)}` : v.canal ? `t.me/${v.canal}` : v.source, subreddit: v.subreddit, author: v.author,
     sources: v.sources.map((x) => ({ fonte: x.fonte, subreddit: x.subreddit || null, canal: x.canal || null, url: x.reddit_url, created_time: x.created_time })),
     embed: v.embed, created_time: v.created_time, first_seen: v.first_seen, portugues: !!v.portugues, escuro: v.escuro || undefined,

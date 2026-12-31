@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { extrair } from "../server/videos.js";
-import { lerPagina } from "../server/sources/sporttv.js";
+import { lerPagina, entregar } from "../server/sources/sporttv.js";
 import { juntarVideos, eqTok } from "../web/src/equipas.js";
 
 const T = Date.UTC(2026, 11, 31, 0, 0), MIN = 60e3;
@@ -31,6 +31,17 @@ test("os títulos da Sport TV: a competição, o «Resumo» e a entrevista não 
 test("a página da Sport TV diz a competição de cada vídeo", () => {
   const cartao = (id, t) => `<a href="/videos/1/x/video/1_${id}/x" title="${t}"><img></a>`;
   assert.deepEqual(lerPagina(cartao("aaaaaaaa", "I Liga (#16) | Estoril 1-1 Alverca: Flash Interview M. Turk") + cartao("bbbbbbbb", "II Liga (16ªJ): Resumo Lourosa FC 3-3 U. Leiria") + cartao("cccccccc", "Golo! Casa Pia AC [2] - 2 FC Famalicão 90+5'")).map((v) => v.competicao), ["Liga Portugal", "Liga 2", null]);
+});
+
+test("depois de um arranque, um ficheiro que demora não atrasa os outros vídeos", async () => {
+  const chegaram = [], ini = Date.now();
+  await entregar(Array.from({ length: 28 }, (_, i) => ({ post_id: i })), (v) => chegaram.push(v), { prazo: 20, procurar: async (v) => {
+    await new Promise((ok) => { setTimeout(ok, v.post_id % 2 ? 1 : 300); });
+    return { hls: "a.m3u8" };
+  } });
+  assert.equal(chegaram.length, 28);
+  assert.deepEqual([chegaram.filter((v) => v.hls).length, chegaram.filter((v) => v.hls === null).length], [14, 14]);
+  assert.ok(Date.now() - ini < 1500, `demorou ${Date.now() - ini} ms`);
 });
 
 test("os vídeos do mesmo jogo ficam num só cartão, com o nome completo e a competição", () => {
