@@ -1,4 +1,5 @@
 // Diagnóstico passageiro: quanto demora o servidor a responder, durante um minuto
+await new Promise((ok) => setTimeout(ok, 100000)); // as outras partes da sonda acabam primeiro, para não contarem
 const S = process.env.SITE, t0 = Date.now(), o = [];
 const pede = async (u) => { const t = Date.now(); try { const r = await fetch(S + u, { signal: AbortSignal.timeout(40000) }), b = await r.arrayBuffer(); return [Date.now() - t, r.status, b.byteLength]; } catch (e) { return [Date.now() - t, e.message]; } };
 while (Date.now() - t0 < 50000) { const [ms] = await pede("/api/status"); o.push(ms); await new Promise((ok) => setTimeout(ok, 700)); }
