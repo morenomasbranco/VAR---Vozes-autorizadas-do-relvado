@@ -72,6 +72,8 @@ export function lerPagina(html, base = "https://www.sporttv.pt/") {
       thumbnail: `https://cdnapisec.kaltura.com/p/${PARTNER}/thumbnail/entry_id/${entry}/width/720/type/1/quality/85`,
       author: "Sport TV",
       flair: "",
+      // «I Liga (#16) | …», «II Liga (16ªJ): …»: a competição, com o nome que o site lhe dá
+      competicao: { I: "Liga Portugal", II: "Liga 2" }[titulo.match(/^(II?) Liga\b/)?.[1]] || null,
       created_time: quando,
       entry,
     });
