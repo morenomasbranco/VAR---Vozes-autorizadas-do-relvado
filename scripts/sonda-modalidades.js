@@ -13,7 +13,7 @@ await pg.route("**/api/videos/latest*", async (r) => { const t1 = Date.now(), x 
 await pg.goto("https://verifiedactionreports.vercel.app/", { waitUntil: "domcontentloaded" }); await pg.waitForSelector(".vcard", { timeout: 95000 }).catch(() => console.log("VSP sem cartões")); await pg.waitForTimeout(3000);
 for (const x of await pg.evaluate(() => [...document.querySelectorAll(".jvstrip .lcard")].map((x) => x.innerText.replace(/\n+/g, " · ")))) console.log("VSP ECRÃ", x);
 for (const c of await pg.locator(".jvstrip .lcard").all()) { if (/Tondela/.test(await c.innerText())) { await c.click().catch(() => {}); await pg.waitForTimeout(1500); break; } }
-const alvo = pg.locator(".vcard", { hasText: "Alexandre Guedes" }).filter({ has: pg.locator(".vplay") }).first(); await alvo.locator(".vplay").click({ timeout: 8000 }).catch((e) => console.log("VSP sem cartão do Feirense", e.message.slice(0, 120)));
-await pg.waitForTimeout(10000); const f = pg.frames().find((x) => x.url().startsWith("https://vsports.pt/"));
+const alvo = pg.locator(".vcard", { hasText: "GOLO! Feirense, Alexandre Guedes" }).filter({ has: pg.locator(".vplay") }).first(); await alvo.locator(".vplay").click({ timeout: 8000 }).catch((e) => console.log("VSP sem cartão do Feirense", e.message.slice(0, 120)));
+await pg.waitForTimeout(10000); console.log("VSP cartão tocado", JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll(".vcard")].filter((x) => x.querySelector(".vthumb iframe, .vthumb video.vplayer[controls]")).map((x) => [x.innerText.replace(/\s+/g, " ").slice(0, 120), x.querySelector(".vthumb iframe")?.src])))); const f = pg.frames().find((x) => x.url().startsWith("https://vsports.pt/"));
 console.log("VSP aberto", f?.url(), JSON.stringify(await f?.evaluate(() => { const v = document.querySelector("video"); return v && { t: v.currentTime, parado: v.paused, w: v.videoWidth }; })));
 process.exit(0);
