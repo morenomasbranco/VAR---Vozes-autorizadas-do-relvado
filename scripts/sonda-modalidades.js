@@ -1,5 +1,7 @@
 // Diagnóstico passageiro: a Ronda do site publicado, aberta num browser a sério
 import { createRequire } from "node:module";
+import { execSync } from "node:child_process";
+execSync("npm i --no-save --no-audit --no-fund playwright-core");
 const S = process.env.SITE, l = await (await fetch(`${S}/api/videos/latest?limit=300`)).json();
 console.log("VID total", l.length, "com equipas", l.filter((v) => v.teams).length, "só uma", l.filter((v) => v.equipa).length);
 for (const v of l.filter((v) => v.teams)) if (/flash|resumo/i.test(`${v.teams.home} ${v.teams.away}`)) console.log("VID MAL", v.title);
