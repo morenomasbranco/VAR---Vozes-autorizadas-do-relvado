@@ -179,6 +179,21 @@ export async function ficheiro(v) {
   return res;
 }
 
+// Entrega os vídeos novos, já com o ficheiro para tocar no site: quatro de cada vez. Na primeira leitura depois de um
+// arranque vêm quase trinta juntos e a Kaltura pode demorar a responder a cada um: não se espera mais do que uns segundos,
+// e o ficheiro que faltar é procurado depois (procurarEmFalta, em videos.js)
+export async function entregar(novos, add, { prazo = null, procurar = ficheiro } = {}) {
+  const fila = [...novos];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let v; (v = fila.shift());) {
+      let fim;
+      const f = await Promise.race([procurar(v), ...(prazo ? [new Promise((ok) => { fim = setTimeout(ok, prazo); })] : [])]);
+      clearTimeout(fim);
+      add({ ...v, hls: f?.hls || null, mp4: f?.mp4 || null, iframe: f?.iframe || null });
+    }
+  }));
+}
+
 export function startSportTv(add, log, estado = {}) {
   if (process.env.SPORTTV === "0") return;
   const ritmo = Math.max(10, Number(process.env.SPORTTV_SEGUNDOS) || 20) * 1000;
@@ -196,13 +211,15 @@ export function startSportTv(add, log, estado = {}) {
         const lidos = soltar(lerPagina(await lerTexto(res), res.url || url));
         if (!lidos.length) throw new Error(`não encontrei vídeos em ${url} (a Sport TV pode ter mudado a página)`);
         // do mais antigo para o mais recente; sem hora na página: na primeira leitura só se regista, depois vale a hora de chegada
-        for (const v of lidos.reverse()) {
+        const novos = [];
+        for (const [i, v] of [...lidos.entries()].reverse()) {
           if (vistos.has(v.post_id)) continue;
           vistos.add(v.post_id);
           if (!v.created_time) { if (primeira) continue; v.created_time = Date.now(); }
-          const { hls, mp4, iframe } = await ficheiro(v);
-          add({ ...v, hls, mp4, iframe });
+          v.created_time -= i * 1000; // a página só diz «há 3 horas»: entre os da mesma hora vale a ordem da página
+          novos.push(v);
         }
+        await entregar(novos, add, primeira ? { prazo: 8000 } : {});
         if (vistos.size > 5000) vistos.clear();
         primeira = false;
         Object.assign(estado, { ok: true, erro: null, ultimo: Date.now(), comVideo: lidos.length, pagina: url, leitor: uiconf ? `uiconf ${uiconf}` : null });
