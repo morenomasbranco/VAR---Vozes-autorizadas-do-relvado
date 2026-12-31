@@ -1,9 +1,13 @@
-// Diagnóstico passageiro: a leitura dos vídeos no servidor, e as páginas vistas daqui
-const S = process.env.SITE, UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "Accept-Language": "pt-PT,pt;q=0.9" };
-const t0 = Date.now(), l = await (await fetch(`${S}/api/videos/latest?limit=300`)).json();
-console.log("VID", new Date().toISOString(), "resposta", Date.now() - t0, "ms total", l.length, "Sport TV", JSON.stringify(l.filter((v) => /sport/i.test(v.source)).map((v) => [new Date(v.first_seen).toISOString().slice(11, 19), v.embed?.tipo || "-", (v.teams ? `${v.teams.home}–${v.teams.away}` : `(${v.equipa})`)].join(" "))));
-console.log("VID estado", JSON.stringify((await (await fetch(`${S}/api/videos/estado`)).json()).fontes));
-const { lerPagina } = await import("../server/sources/sporttv.js"), V = await import("../server/sources/vsports.js"), { lerTexto } = await import("../server/util.js");
-for (const [u, f] of [["https://www.sporttv.pt/videos/1/mais-recentes6", lerPagina], ["https://vsports.pt/", V.lerPagina]]) { let t = Date.now(); const r = await fetch(u, { headers: UA }), c = Date.now() - t; t = Date.now(); const h = await lerTexto(r), d = Date.now() - t; t = Date.now(); const x = f(h, u); console.log("VID", u, r.status, r.url, "cabeçalhos", c, "corpo", d, "leitura", Date.now() - t, "ms", h.length, x.length, x[0]?.title);
-  if (/vsports/.test(u)) console.log("VID vsports", JSON.stringify([...h.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi)].map((m) => [m[1].slice(0, 90), m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 70)].join(" → ")).filter((x) => /golo|resumo|vod|story/i.test(x)).slice(0, 8)), h.slice(0, 300).replace(/\s+/g, " ")); }
+// Diagnóstico passageiro: a Ronda do site publicado, num browser com o relógio duas horas atrás
+import { createRequire } from "node:module";
+import { execSync } from "node:child_process";
+execSync("npm i --no-save --no-audit --no-fund playwright-core");
+const b = await createRequire(import.meta.url)("playwright-core").chromium.launch({ channel: "chrome" }), p = await b.newPage({ viewport: { width: 1906, height: 967 } });
+p.on("pageerror", (e) => console.log("VID erro na página", e.message));
+await p.clock.install({ time: Date.now() - 2.2 * 3600e3 });
+await p.goto("https://verifiedactionreports.vercel.app/", { waitUntil: "domcontentloaded" }); await p.waitForSelector(".jvstrip .lcard", { timeout: 40000 }).catch(() => console.log("VID sem cartões")); await p.waitForTimeout(6000);
+for (const x of await p.evaluate(() => [...document.querySelectorAll(".jvstrip .lcard")].map((x) => x.innerText.replace(/\n+/g, " · ")))) console.log("VID ECRÃ", x);
+for (const x of await p.evaluate(() => [...document.querySelectorAll(".vrow .vtitle")].map((x) => x.innerText.replace(/\n+/g, " ")))) console.log("VID DESTAQUE", x);
+await p.locator(".jvstrip .lcard", { hasText: "Leiria" }).first().click({ timeout: 5000 }).catch((e) => console.log("VID clique", e.message.slice(0, 80))); await p.waitForTimeout(800);
+for (const x of await p.evaluate(() => [...document.querySelectorAll(".jvgrid .vcard")].map((x) => x.innerText.replace(/\n+/g, " · ").slice(0, 110)))) console.log("VID NO CARTÃO", x);
 process.exit(0);
