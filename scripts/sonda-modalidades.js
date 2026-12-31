@@ -1,14 +1,27 @@
-// Diagnóstico passageiro: o leitor oficial da VSPORTS dentro de outra página, no Chrome e no WebKit
+// Diagnóstico passageiro: a VSPORTS e a Sport TV verdadeiras no nosso código, e um vídeo aberto no nosso site
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
-import http from "node:http";
-execSync("npm i --no-save --no-audit --no-fund playwright-core@1 && npx playwright-core install --with-deps webkit", { stdio: "ignore" });
-const E = "https://vsports.pt/vsports/embd/golo-estoril-begraoui-3-estoril-1-0-alverca-136056";
-const t = await (await fetch(`${E}?autostart=true`, { headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" } })).text();
-http.createServer((q, r) => { r.setHeader("Content-Type", "text/html"); r.end(`<body><button id=b>Ver</button><div id=d></div><script>b.onclick=()=>{d.innerHTML='<iframe width=480 height=270 allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen src="'+location.search.slice(1)+'"></iframe>'}</script>`); }).listen(5599);
-const pw = createRequire(import.meta.url)("playwright-core");
-await Promise.all(["chrome", "webkit"].map(async (n) => { const b = n === "webkit" ? await pw.webkit.launch() : await pw.chromium.launch({ channel: "chrome" });
-  for (const a of ["true", "false"]) { const p = await b.newPage(); try { await p.goto(`http://localhost:5599/?${E}?autostart=${a}`); await p.click("#b"); await p.waitForTimeout(12000);
-    const f = p.frames().find((x) => x.url().startsWith("https://vsports.pt/")); console.log("VSP", n, "autostart", a, JSON.stringify(await f?.evaluate(() => { const v = document.querySelector("video"); return v && { t: v.currentTime, parado: v.paused, som: !v.muted, w: v.videoWidth, src: (v.currentSrc || "").slice(0, 90), erro: v.error?.message, controlos: !!document.querySelector(".vjs-control-bar") && getComputedStyle(document.querySelector(".vjs-control-bar")).display, texto: document.body.innerText.replace(/\s+/g, " ").slice(0, 200) }; }))); } catch (e) { console.log("VSP", n, a, "erro", e.message.slice(0, 160)); } await p.close(); }
-  await b.close(); }));
+import http from "node:http"; import fs from "node:fs"; import path from "node:path";
+const sh = (c) => execSync(c, { stdio: "ignore" });
+if (!fs.existsSync("node_modules/vite")) sh("npm ci --no-audit --no-fund"); sh("npx vite build web"); sh("npm i --no-save --no-audit --no-fund playwright-core@1");
+const UA = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "Accept-Language": "pt-PT,pt;q=0.9" };
+const vs = await import("../server/sources/vsports.js"), st = await import("../server/sources/sporttv.js"), { createVideos } = await import("../server/videos.js");
+const h = await (await fetch("https://vsports.pt/", { headers: UA })).text(), t0 = performance.now(), l = vs.lerPagina(h);
+console.log("VSP lidos", l.length, "em", Math.round(performance.now() - t0), "ms · sem leitor", l.filter((v) => !v.iframe).length, "sem imagem", l.filter((v) => !v.thumbnail).length, "sem equipas", l.filter((v) => !v.info?.home_team).length, "competições", JSON.stringify([...new Set(l.map((v) => v.competicao))]));
+const videos = createVideos(), dia = l.filter((v) => Date.now() - v.created_time < 24 * 3600e3).sort((a, b) => a.created_time - b.created_time);
+const s = st.lerPagina(await (await fetch("https://www.sporttv.pt/videos/1/mais-recentes6", { headers: UA })).text());
+for (const v of s) await videos.add({ ...v, hls: v.hls || "https://exemplo.invalid/a.m3u8" }); const antes = videos.latest({ limit: 300 }).length; for (const v of dia) await videos.add(v);
+const todos = videos.latest({ limit: 300 }); console.log("VSP Sport TV", s.length, "→", antes, "· VSPORTS do último dia", dia.length, "· no fim", todos.length, "· juntos", todos.filter((v) => v.sources.length > 1).length);
+for (const v of todos.filter((x) => x.sources.some((y) => y.fonte === "vsports"))) console.log("VSP", v.sources.map((x) => x.fonte).join("+"), "|", v.title, "|", v.player, v.minute, "|", v.competition, "|", v.embed?.tipo, v.embed?.parado || "", "|", v.equipas?.map((e) => !!e?.logo).join());
+const js = (r, o) => { r.writeHead(200, { "Content-Type": "application/json" }); r.end(JSON.stringify(o)); }, T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const daApi = todos.filter((v) => v.sources.some((y) => y.fonte === "vsports")).map((v) => { const x = v.sources.find((y) => y.fonte === "vsports"); return { ...v, embed: { tipo: "iframe", src: x.iframe, parado: true }, source: "VSPORTS" }; });
+http.createServer((q, r) => { const p = new URL(q.url, "http://x").pathname; if (p === "/api/stream") { r.writeHead(200, { "Content-Type": "text/event-stream" }); return r.write(": ok\n\n"); } if (p === "/api/videos/latest") return js(r, daApi); if (/proximos|agora/.test(p)) return js(r, { jogos: [], mais: {} });
+  if (p.startsWith("/api/videos/thumb/")) { const v = daApi.find((x) => x.video_id === decodeURIComponent(p.split("/").pop())); r.writeHead(302, { Location: v?.thumbnail || "/x.png" }); return r.end(); } if (p.startsWith("/api/")) return js(r, []);
+  let f = path.join("web/dist", p); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = "web/dist/index.html"; r.writeHead(200, { "Content-Type": T[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r); }).listen(4181);
+const b = await createRequire(import.meta.url)("playwright-core").chromium.launch({ channel: "chrome" }), pg = await b.newPage({ viewport: { width: 1500, height: 950 } }); pg.on("pageerror", (e) => console.log("VSP erro na página", e.message));
+await pg.clock.install({ time: Math.max(...daApi.map((v) => v.created_time)) + 5 * 60e3 }); await pg.goto("http://localhost:4181/"); await pg.waitForSelector(".vcard", { timeout: 20000 }); await pg.waitForTimeout(3000);
+console.log("VSP leitores abertos antes do toque", pg.frames().filter((f) => /vsports/.test(f.url())).length, "· imagens", JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll(".vcard .vthumb img")].slice(0, 6).map((i) => i.naturalWidth))));
+await pg.locator(".vcard .vplay").first().click(); await pg.waitForTimeout(11000); const f = pg.frames().find((x) => x.url().startsWith("https://vsports.pt/"));
+console.log("VSP aberto no site", f?.url(), JSON.stringify(await f?.evaluate(() => { const v = document.querySelector("video"); return v && { t: v.currentTime, parado: v.paused, w: v.videoWidth }; })));
+console.log("VSP cartões", JSON.stringify(await pg.evaluate(() => [...document.querySelectorAll(".jvstrip .lcard, .jvcard, .vrow")].slice(0, 5).map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 200)))));
 process.exit(0);

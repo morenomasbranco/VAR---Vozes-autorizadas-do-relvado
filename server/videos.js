@@ -16,6 +16,9 @@ const FILE = new URL("../data/videos.json", import.meta.url);
 const MAX = Number(process.env.VIDEOS_MAX) || 800;
 const IDADE_MAX = (Number(process.env.VIDEOS_HORAS) || 72) * 3600e3;
 const JANELA_REPETIDO = 45 * 60e3; // o mesmo lance publicado por duas fontes aparece com poucos minutos de diferença
+// com o minuto (ou nos resumos do jogo) não há engano possível, e a Sport TV só diz a hora ao certo no início («há 4 horas»)
+const JANELA_CERTA = 3 * 3600e3;
+const resumoDoJogo = (t) => /\bresumo\b/i.test(t || "") && !/\balargado\b|entrevista|interview/i.test(t);
 
 /* ───────── Categorias ───────── */
 // A ordem de decisão vai do mais específico para o mais geral:
@@ -180,6 +183,8 @@ export function embedDe(v) {
   if (k.startsWith("yt:")) return { tipo: "iframe", src: `https://www.youtube-nocookie.com/embed/${k.slice(3)}?autoplay=1` };
   if (k.startsWith("st:")) return { tipo: "iframe", src: `https://streamable.com/e/${k.slice(3)}?autoplay=1` };
   if (v.hls) return { tipo: "hls", src: v.hls, mp4: v.mp4 || null };
+  // leitor da VSPORTS: traz publicidade e som, por isso só abre quando se carrega no vídeo
+  if (!v.mp4 && /^https:\/\/vsports\.pt\//.test(v.iframe || "")) return { tipo: "iframe", src: v.iframe, parado: true };
   // leitor do próprio alojamento (Streamain, Kaltura da Sport TV), quando não há ficheiro direto
   if (!v.mp4 && v.iframe) return { tipo: "iframe", src: v.iframe };
   // o ficheiro servido pelo próprio servidor (vídeos grandes do Telegram): toca no site, mas não em miniatura
@@ -253,9 +258,11 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
   // o mesmo lance: as mesmas equipas e o mesmo resultado, e o mesmo minuto ou o mesmo jogador quando os há
   const mesmoLance = (a, b) => {
     if (!a.home_team || !b.home_team || !a.away_team || !b.away_team) return false;
-    if (Math.abs(a.created_time - b.created_time) > JANELA_REPETIDO) return false;
-    if (simil(a.home_team, b.home_team) < 0.5 || simil(a.away_team, b.away_team) < 0.5) return false;
     if (a.score !== b.score) return false;
+    const resumos = resumoDoJogo(a.title) && resumoDoJogo(b.title);
+    if (Math.abs(a.created_time - b.created_time) > (a.score && (resumos || (a.minute && b.minute)) ? JANELA_CERTA : JANELA_REPETIDO)) return false;
+    if (simil(a.home_team, b.home_team) < 0.5 || simil(a.away_team, b.away_team) < 0.5) return false;
+    if (a.score && resumos) return true;
     if (a.minute && b.minute) return parseInt(a.minute, 10) === parseInt(b.minute, 10);
     if (a.player && b.player) return simil(a.player, b.player) >= 0.5;
     return a.category === "goal" && b.category === "goal"; // o mesmo resultado só acontece uma vez num jogo
@@ -271,8 +278,9 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
   function aplicaPrincipal(v) {
     const p = principal(v);
     // o ficheiro para tocar no site: o da fonte principal ou, se ela não o tiver, o de outra fonte do mesmo vídeo
-    const temFicheiro = (x) => x.hls || x.mp4 || x.iframe;
-    const f = temFicheiro(p) ? p : v.sources.find(temFicheiro) || p;
+    // (um ficheiro toca no nosso leitor, mesmo em miniatura; o leitor de outro site só quando não há ficheiro)
+    const fontes = [p, ...v.sources];
+    const f = fontes.find((x) => x.hls || x.mp4) || fontes.find((x) => x.iframe) || p;
     Object.assign(v, {
       source: p.fonte, subreddit: p.subreddit || null, canal: p.canal || null, author: p.author,
       title: p.title, reddit_url: p.reddit_url, video_url: p.video_url,
@@ -520,7 +528,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
       || (raw.crosspost_of && s.post_id === raw.crosspost_of) || (s.crosspost_of && s.crosspost_of === raw.post_id)));
     const thumbnail_hash = igual ? null : hashPronto;
     if (!igual && thumbnail_hash) igual = videos.find((v) => v.thumbnail_hash === thumbnail_hash);
-    const candidato = { ...info, category: cat, created_time: raw.created_time };
+    const candidato = { ...info, title: raw.title, category: cat, created_time: raw.created_time };
     if (!igual) igual = videos.find((v) => mesmoLance(v, candidato));
 
     if (igual) {
