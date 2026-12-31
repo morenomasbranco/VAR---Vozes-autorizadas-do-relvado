@@ -3,6 +3,7 @@ import { PT_CSS } from "./Portugal.jsx";
 import { LANGS, LinguaCtx, useLingua, frase, lerLingua, guardarLingua } from "./linguas.js";
 import { criarTradutor } from "./tradutor.js";
 import { nomeFixo, pedacos } from "./nomes-fixos.js";
+import { eqIgualT, eqSimil, juntarVideos, parNota } from "./equipas.js";
 import Proximos, { CLUBES, PROX_CSS, vistaDe } from "./Proximos.jsx";
 import { CartaoComecou, DEC_CSS, daGrelha, doClube, ehModalidade, useComecados } from "./Decorrer.jsx";
 import Distritais, { DIST_CSS, daBase, ehDistrital, naEscolha, lerEscolha, guardarEscolha, AO_VIVO as emDiretoPt } from "./Distritais.jsx";
@@ -513,48 +514,9 @@ const minText = (sc, lang, ui, now, upd) => {
   return mm || ui.live;
 };
 
-// canal do jogo a partir da grelha do Zapping, para quando o servidor ainda não o juntou ao cartão.
-// Os nomes das equipas comparam-se com as mesmas regras do servidor (zapping.js): sem siglas de clube e com as
-// abreviaturas que a ESPN, o zerozero e os títulos dos vídeos escrevem de maneiras diferentes («Man Utd», «Spurs», «PSG»)
-const EQ_RUIDO = /\b(fc|sc|cf|ac|sl|cd|ad|ca|rc|afc|sad|ud|cs|gd|ss|us|ssc|vfl|vfb|bsc|tsg|fsv|nk|fk|sk|if|bk|cp|aa|gc|se|ec|club|clube|de|da|do|of|the|and|le|la|el)\b/g;
-const EQ_NOMES = {
-  vitoria: "vitoria guimaraes", guimaraes: "vitoria guimaraes", "sporting braga": "braga", inter: "inter milan", internazionale: "inter milan",
-  atleti: "atletico madrid", atletico: "atletico madrid", psg: "paris saint germain", "paris sg": "paris saint germain", betis: "real betis", spurs: "tottenham", wolves: "wolverhampton",
-  leipzig: "rb leipzig", brighton: "brighton hove albion", leverkusen: "bayer leverkusen", dortmund: "borussia dortmund",
-  athletic: "athletic bilbao", "olympique marseille": "marseille", "olympique lyonnais": "lyon", "olympique lyon": "lyon", estoril: "estoril praia",
-};
-const EQ_PALAVRAS = { munique: "munich", munchen: "munich", muenchen: "munich", koln: "cologne", colonia: "cologne", utd: "united", gladbach: "monchengladbach", mgladbach: "monchengladbach", nottm: "nottingham", afs: "avs", hotspur: "tottenham" };
-const eqKey = (n) => {
-  const base = String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/[.'’`-]/g, " ").replace(EQ_RUIDO, " ").replace(/\s+/g, " ").trim();
-  return (EQ_NOMES[base] || base).split(" ").map((w) => EQ_PALAVRAS[w] || w).join(" ");
-};
-const eqTokCache = new Map();
-const eqTok = (n) => {
-  let t = eqTokCache.get(n);
-  if (!t) { t = eqKey(n).split(" ").filter(Boolean); if (eqTokCache.size > 5000) eqTokCache.clear(); eqTokCache.set(n, t); }
-  return t;
-};
-// semelhança entre dois nomes (0 a 1); uma palavra que começa pela outra conta como igual («Man» e «Manchester»).
-// Se sobram palavras diferentes dos dois lados, são clubes distintos com uma palavra em comum (Real Madrid e Real Sociedad)
-const eqSimil = (a, b) => {
-  const A = eqTok(a), B = eqTok(b);
-  if (!A.length || !B.length) return 0;
-  const par = (x, y) => x === y || (x.length >= 3 && y.length >= 3 && (x.startsWith(y) || y.startsWith(x)));
-  const iguais = A.filter((x) => B.some((y) => par(x, y))).length;
-  if (iguais < A.length && B.some((y) => !A.some((x) => par(x, y)))) return 0;
-  return iguais / Math.max(A.length, B.length);
-};
-const eqIgualT = (a, b) => eqSimil(a, b) >= 0.5;
-// o mesmo jogo: as duas equipas parecidas e o par convincente no conjunto (o Real Madrid não passa por Real Sociedad);
-// aceita as equipas trocadas, porque há títulos de vídeos que as escrevem ao contrário
-const parNota = (h1, a1, h2, a2) => {
-  const d = [eqSimil(h1, h2), eqSimil(a1, a2)], t = [eqSimil(h1, a2), eqSimil(a1, h2)];
-  const ok = (p) => p[0] >= 0.5 && p[1] >= 0.5 && p[0] + p[1] >= 1.3;
-  return Math.max(ok(d) ? d[0] + d[1] : 0, ok(t) ? t[0] + t[1] : 0);
-};
 // quanto dura, mais ou menos, um jogo que está a dar na televisão (em minutos), pela marca que a grelha traz
 const duracaoTv = (q) => (!q ? 120 : /americano/i.test(q) ? 200 : /gelo/i.test(q) ? 160 : /basq|basket/i.test(q) ? 140 : /futsal|andebol|h[oó]quei|v[oó]lei/i.test(q) ? 105 : 120);
+// canal do jogo a partir da grelha do Zapping, para quando o servidor ainda não o juntou ao cartão
 const tvDaGrelha = (sc, zapping, ts) => {
   let melhor = null, nota = 0;
   for (const z of zapping) {
@@ -790,6 +752,7 @@ function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, min
       </div>
       <h3 className="vtitle" translate={v.teams ? "no" : undefined}>{titulo}</h3>
       {(v.player || v.minute) && <p className="vsub" translate="no">{v.player}{v.player && v.minute ? " " : ""}{v.minute ? `${v.minute}'` : ""}{v.opponent ? <span className="muted"> · vs {v.opponent}</span> : null}</p>}
+      {v.teams && v.detalhe && <p className="vsub" translate="no">{v.detalhe}</p>}
       {v.teams && v.title && <p className="vorig" title={v.title}>{v.title}</p>}
       <div className="vmeta">
         {v.competition && !mini && <span className="muted">{v.competition}</span>}
@@ -2323,14 +2286,14 @@ export default function App() {
       if (v.embed) n += 0.5;
       return n * Math.pow(0.5, idadeH / 4);
     };
-    const porJogo = new Map();
+    const porJogo = [];
     const out = [];
     // fora dos Destaques: os vídeos todos pretos (marcados pelo servidor ou vistos aqui) e os que só têm o nome do ficheiro
     const visivel = (v) => !v.escuro && !escuros.has(v.video_id) && !(!v.teams && tituloDeFicheiro(v.title));
     for (const [v, n] of videos.filter(visivel).map((v) => [v, nota(v)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])) {
-      const k = v.teams ? `${eqTok(v.teams.home).join(" ")}|${eqTok(v.teams.away).join(" ")}` : v.video_id;
-      if ((porJogo.get(k) || 0) >= 2) continue;
-      porJogo.set(k, (porJogo.get(k) || 0) + 1);
+      // o mesmo jogo, mesmo com as equipas escritas de outra maneira
+      const jogo = v.teams && (porJogo.find((x) => parNota(x.h, x.a, v.teams.home, v.teams.away)) || porJogo[porJogo.push({ h: v.teams.home, a: v.teams.away, n: 0 }) - 1]);
+      if (jogo && ++jogo.n > 2) continue;
       out.push(v);
       if (out.length >= 14) break;
     }
@@ -2344,7 +2307,6 @@ export default function App() {
   const blocos = useMemo(() => {
     const t = dezSeg * 10000;
     const grupos = new Map();
-    const semJogo = [];
     const chaveJogo = (g) => `g:${g.score.comp}|${g.score.h}|${g.score.a}`;
     // no Feed só entram jogos de agora: os vídeos de jogos que já acabaram ficam 3 horas e depois saem
     // (o feed guarda vídeos durante dias, e apareciam jogos do Brasileirão de há dois dias)
@@ -2358,24 +2320,20 @@ export default function App() {
     }
     jogosBase.forEach((g, i) => { const k = `b:${g.id}`; g.chave = k; grupos.set(k, { key: k, jogo: g, live: true, base: i + 1, vids: [], ult: g.upd }); });
     const candidatos = [...jogosTodos.filter((g) => !daBaseItem(g)), ...jogosBase];
-    for (const v of videosVis) {
-      const h = v.teams?.home || v.home_team, a = v.teams?.away || v.away_team;
-      const velho = t - v.created_time > RECENTE;
-      if (!h || !a) { if (!velho) semJogo.push(v); continue; }
+    const semJogo = juntarVideos(videosVis, {
+      grupos, t, recente: RECENTE,
       // o jogo com o par de equipas mais parecido (a decorrer primeiro, depois o mais próximo na hora)
-      let jogo = null, nota = 0;
-      for (const g of candidatos) {
-        if (Math.abs((g.upd || g.ts) - v.created_time) > 5 * 3600e3) continue;
-        const n = parNota(g.score.h, g.score.a, h, a) + (isLive(g.score, g.upd || g.ts, t) ? 0.5 : 0);
-        if (n > 0.5 && n > nota) { nota = n; jogo = g; }
-      }
-      const key = jogo ? jogo.chave || chaveJogo(jogo) : `t:${eqTok(h).join(" ")}|${eqTok(a).join(" ")}`;
-      if (velho && !(grupos.get(key)?.live)) continue; // vídeo antigo de um jogo que não está a decorrer
-      if (!grupos.has(key)) grupos.set(key, { key, jogo: jogo || null, live: !!jogo && isLive(jogo.score, jogo.upd || jogo.ts, t), vids: [], ult: 0, h, a, comp: v.competition, equipas: v.equipas });
-      const gr = grupos.get(key);
-      gr.vids.push(v);
-      gr.ult = Math.max(gr.ult, v.created_time);
-    }
+      jogoDoVideo: (v, h, a) => {
+        let jogo = null, nota = 0;
+        for (const g of candidatos) {
+          if (Math.abs((g.upd || g.ts) - v.created_time) > 5 * 3600e3) continue;
+          const n = parNota(g.score.h, g.score.a, h, a) + (isLive(g.score, g.upd || g.ts, t) ? 0.5 : 0);
+          if (n > 0.5 && n > nota) { nota = n; jogo = g; }
+        }
+        return jogo && { chave: jogo.chave || chaveJogo(jogo), jogo };
+      },
+      grupoDoJogo: ({ chave, jogo }) => ({ key: chave, jogo, live: isLive(jogo.score, jogo.upd || jogo.ts, t), vids: [], ult: 0 }),
+    });
     // ordem estável: os jogos a decorrer pela hora a que começaram (não saltam de lugar quando sai um vídeo),
     // depois os que já acabaram e têm vídeos, do vídeo mais recente para o mais antigo
     // (os da Liga 3, do Campeonato de Portugal e das distritais vêm depois dos outros jogos a decorrer)
@@ -2623,7 +2581,7 @@ export default function App() {
       <li key={b.key}>
         <button className={`lcard ${b.live ? "" : "done"}`} aria-pressed={sel === b.key} disabled={!b.vids.length}
           onClick={() => { setJogoSel(sel === b.key ? null : b.key); setNGrelha(12); }}>
-          <span className="lcomp">{sc ? <><Flag code={topicOf(it)} lang={lang} /> {leagueName(it.liga) || sc.comp}</> : b.comp || ui.otherVideos}</span>
+          <span className="lcomp">{sc ? <><Flag code={topicOf(it)} lang={lang} /> {leagueName(it.liga) || sc.comp}</> : b.comp || (VTXT[lang] || VTXT.pt).title}</span>
           <span className="lrow">
             <span className="lteam" translate="no">{(it?.equipas || b.equipas)?.[0]?.logo && <Crest e={(it?.equipas || b.equipas)[0]} theme={theme} size={18} />}{sc ? sc.h : b.h}</span>
             {placar && <b translate="no">{placar.hs}</b>}

@@ -82,11 +82,12 @@ export function extrair(titulo) {
   // retos a marcar um dos lados, o traço que falta é evidente
   // «(Versão Globo)» diz de que televisão é a imagem, não quem marcou
   const t = limpa(String(titulo || "").replace(/\(\s*vers[ãa]o[^)]*\)/gi, " ")).replace(/[\s—–|-]+$/, "").replace(/(\s\d{1,2})\s+(\[\d{1,2}\])(?=\s)/, "$1 - $2").replace(/(\s\[\d{1,2}\])\s+(\d{1,2})(?=\s)/, "$1 - $2");
-  const out = { home_team: null, away_team: null, score: null, scorer_side: null, player: null, minute: null, opponent: null };
+  const out = { home_team: null, away_team: null, score: null, scorer_side: null, player: null, minute: null, opponent: null, equipa: null, detalhe: null };
   const m = t.match(/^(.+?)\s+(\[?)(\d{1,2})(\]?)\s*[-–x:]\s*(\[?)(\d{1,2})(\]?)\s+(.+)$/i);
   if (m) {
     // «Gol do Palmeiras! — Palmeiras 1x0 Santos»: a equipa da casa é o que vem depois do último separador
-    out.home_team = m[1].split(/\s[—–|-]\s|[!:]\s/).pop().replace(/^[\s—–|-]+/, "").replace(/\s*\((?:pen|penalty|og|agg)[^)]*\)\s*$/i, "").trim();
+    out.home_team = m[1].split(/\s[—–|-]\s|[!:]\s/).pop().replace(/^[\s—–|-]+/, "").replace(/\s*\((?:pen|penalty|og|agg)[^)]*\)\s*$/i, "")
+      .replace(/^\s*(?:resumo(?:\s+alargado)?|highlights?|melhores momentos)\s+/i, "").trim(); // «II Liga (16ªJ): Resumo Penafiel 2-3 Tondela»
     out.score = `${m[3]}-${m[6]}`;
     // «Gol Neymar (Golaço)- Vitória 1 x 2 Santos»: o marcador vem antes do jogo
     const antes = /^\P{L}*(?:gol|golo|gola[çc]o|goal)\s/iu.test(titulo) && m[1].match(/^(?:(?:de|do|da)\s+)?([^!:]+?)\s*[-–—]\s+(.+)$/i);
@@ -94,8 +95,8 @@ export function extrair(titulo) {
     if (m[2] && m[4]) out.scorer_side = "home";
     else if (m[5] && m[7]) out.scorer_side = "away";
     const resto = m[8];
-    // a equipa de fora vai até ao separador seguinte (« - », « | », « : » ou «, »)
-    const sep = resto.match(/^(.+?)(?:\s+[-–—|:]|,)\s+(.+)$/);
+    // a equipa de fora vai até ao separador seguinte (« - », « | », «: » ou «, »)
+    const sep = resto.match(/^(.+?)(?:\s+[-–—|]|\s*:|,)\s+(.+)$/);
     out.away_team = (sep ? sep[1] : resto).trim();
     const cauda = sep ? sep[2] : "";
     if (!sep) {
@@ -103,11 +104,15 @@ export function extrair(titulo) {
       const mm = out.away_team.match(/^(.+?)\s+(\d{1,3}(?:\s*\+\s*\d{1,2})?)\s*['’]\s*$/);
       if (mm) { out.away_team = mm[1]; out.minute = mm[2].replace(/\s/g, ""); }
     }
-    if (cauda) lerJogador(cauda, out);
+    // «Estoril 1-1 Alverca: Flash Interview M. Turk»: quem fala não marcou
+    if (ENTREVISTA.test(cauda)) out.detalhe = cauda.slice(0, 80);
+    else if (cauda) lerJogador(cauda, out);
     if (antes && !out.player) {
       const quem = antes[1].replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
       if (eNome(quem) && ![out.home_team, out.away_team].some((e) => norm(e) === norm(quem))) out.player = quem; // «Golo do Benfica - Benfica 1-0 Porto»
     }
+  } else if (jogoSemResultado(t, out)) {
+    // já ficou lido
   } else {
     // sem resultado no título («Rodri red card vs Arsenal 34'», «Great save by Diogo Costa vs Sporting»):
     // o que vem antes do «vs» é quase sempre o jogador, e o que vem depois é o adversário; as equipas do
@@ -124,6 +129,18 @@ export function extrair(titulo) {
   if (out.player && /^(resumo|highlights?|melhores momentos|golo|goal|gol|extended|todos os golos|all goals)$/i.test(out.player)) out.player = null;
   for (const k of ["home_team", "away_team"]) if (out[k] && (out[k].length > 40 || !/\p{L}/u.test(out[k]))) out[k] = null;
   return out;
+}
+const ENTREVISTA = /^(?:(?:super )?flash\b|entrevista\b|confer[êe]ncia\b|declara[çc][õo]es\b|rea[çc][ãa]o\b|antevis[ãa]o\b)/i;
+// títulos que dizem de que jogo são sem trazer o resultado entre as duas equipas: os melhores momentos («Ipswich Town vs
+// Chelsea Match Highlights - Premier League») têm o par; as entrevistas e os golos só com uma equipa («Flash Interview Luís
+// Tralhão (U. Leiria)», «Tondela, Flash Interview, Zé Ricardo», «Benfica, Golo, Pavlidis, 25m, 1-1») ficam com essa equipa,
+// e o site junta-os ao jogo dela
+function jogoSemResultado(t, out) {
+  const par = t.match(/^(.{2,40}?)\s+vs?\.?\s+(.{2,40}?)\s+(?:(?:match|extended)\s+)?highlights\b/i);
+  if (par) { out.home_team = par[1].trim(); out.away_team = par[2].trim(); return true; }
+  const uma = t.match(/^(?:super )?flash[ -]interview\b.*\(([^()]{2,40})\)$/i) || t.match(/^([^,]{2,40}),\s*(?:(?:super )?flash[ -]interview|golo)\s*,/i);
+  if (uma) out.equipa = uma[1].trim();
+  return !!uma;
 }
 function lerJogador(cauda, out) {
   const c = cauda.replace(/\((?:pen|penalty|p|og|o\.g\.|great goal|header|free[- ]kick)[^)]*\)/gi, " ").replace(/\s+/g, " ").trim();
@@ -491,6 +508,9 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
 
     // fontes com formato fixo (ex.: VSPORTS) já trazem os dados lidos; as outras são lidas aqui pelo título
     const info = raw.info ? { ...extrair(""), ...raw.info } : extrair(raw.title);
+    // «aston vs liverpool»: antes do «vs» costuma vir um jogador; só é um jogo se as duas equipas estiverem a jogar
+    const vs = !info.home_team && String(raw.title || "").trim().match(/^(.{2,40}?)\s+(?:vs?\.?|x)\s+(.{2,40})$/i), doVs = vs && jogoDe(vs[1], vs[2], raw.created_time);
+    if (doVs) Object.assign(info, { home_team: doVs.score.h, away_team: doVs.score.a, player: null, opponent: null });
     const cat = raw.categoria || categoria(raw.title, raw.flair);
     const fonte = { ...raw, video_key: chaveVideo(raw.video_url) };
     for (const k of ["flair", "info", "categoria", "competicao"]) delete fonte[k];
