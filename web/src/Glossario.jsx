@@ -114,18 +114,18 @@ const mesmoJogo = (a, b) => !!a && !!b && a.h === b.h && a.a === b.a && modDoGlo
 // conta e ordena: os que têm mais jogos primeiro (o futebol à frente das outras modalidades)
 const contar_ = (lst, k) => [...lst.reduce((m, j) => m.set(k(j), (m.get(k(j)) || 0) + 1), new Map())];
 
-// os estados de um jogo na lista
+// os estados de um jogo na lista (os terminados não aparecem; um jogo escolhido antes continua a ser seguido quando acaba)
 const ESTADOS = [
   { id: "vivo", nome: "Em direto", e: (j) => j.vivo },
   { id: "porjogar", nome: "Por jogar", e: (j) => !j.vivo && !j.ft },
-  { id: "fim", nome: "Terminados", e: (j) => !j.vivo && j.ft },
 ];
 const quandoE = (j) => (j.inicio ? new Date(j.inicio).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", weekday: "short", day: "numeric", month: "numeric", ...(j.semHora ? {} : { hour: "2-digit", minute: "2-digit" }) }).replace(".", "") : "");
 const POR_VEZ = 90; // jogos mostrados de cada vez
 
-// escolher um jogo (em direto, por jogar ou terminado; arrumados por modalidade, país e competição) ou escrever as
+// escolher um jogo (em direto ou por jogar; arrumados por modalidade, país e competição) ou escrever as
 // equipas e a prova
-function PrepararJogo({ jogos, jogo, setJogo, dados, query }) {
+function PrepararJogo({ jogos: todos, jogo, setJogo, dados, query }) {
+  const jogos = useMemo(() => todos.filter((j) => j.vivo || !j.ft), [todos]);
   const [aMao, setAMao] = useState(false);
   const [forma, setForma] = useState({ h: "", a: "", comp: "", mod: "futebol", res: "", dia: "" });
   const [pedido, setPedido] = useState(null); // o estado escolhido (sem escolha, o primeiro que tiver jogos)
@@ -179,7 +179,7 @@ function PrepararJogo({ jogos, jogo, setJogo, dados, query }) {
   };
   return (
     <section className="gjogo" aria-label="Escolher o jogo">
-      <p className="muted gjogo-cab">Escolhe um jogo. Antes do fim tens títulos já prontos para cada desfecho; quando acaba, sugestões para o resultado que houve.</p>
+      <p className="muted gjogo-cab">Escolhe um jogo em direto ou por jogar. Antes do fim tens títulos já prontos para cada desfecho; quando acaba, sugestões para o resultado que houve.</p>
       {jogos.length > 0 && (
         <>
           <div className="seg gfiltro" role="group" aria-label="Estado do jogo">
@@ -216,7 +216,7 @@ function PrepararJogo({ jogos, jogo, setJogo, dados, query }) {
                         <button key={j.id} className={`gjg${j.vivo ? " vivo" : ""}`} aria-pressed={mesmoJogo(j, jogo)} onClick={() => escolher(j)}>
                           {j.vivo && <i className="gpulso" aria-label="em direto" />}
                           <b>{j.h}</b> <span translate="no">{j.hs != null ? `${j.hs}–${j.as}` : "x"}</span> <b>{j.a}</b>
-                          {!j.vivo && !j.ft && j.inicio && <span className="gquando">{quandoE(j)}</span>}
+                          {!j.vivo && j.inicio && <span className="gquando">{quandoE(j)}</span>}
                         </button>
                       ))}
                     </div>
@@ -229,7 +229,7 @@ function PrepararJogo({ jogos, jogo, setJogo, dados, query }) {
           {todosV.length > quantos && <p className="gsem"><button className="textbtn" onClick={() => setQuantos((n) => n + POR_VEZ)}>Ver mais jogos ({todosV.length - quantos})</button></p>}
         </>
       )}
-      {!jogos.length && <p className="muted gsem">A lista de jogos ainda está vazia: escolhe à mão.</p>}
+      {!jogos.length && <p className="muted gsem">Não há jogos em direto nem por jogar: escolhe à mão.</p>}
       <div className="gjogo-acoes">
         <button className="textbtn" onClick={() => setAMao((v) => !v)} aria-expanded={aMao}>{aMao ? "Fechar" : "Escolher à mão"}</button>
         {jogo && <button className="textbtn" onClick={() => setJogo(null)}>Limpar o jogo</button>}
