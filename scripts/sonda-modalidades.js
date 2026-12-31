@@ -9,8 +9,8 @@ const so = vs.find((v) => v.embed?.parado); if (so) { const r = await fetch(`${p
 const b = await createRequire(import.meta.url)("playwright-core").chromium.launch({ channel: "chrome" }), pg = await b.newPage({ viewport: { width: 1906, height: 967 } }); pg.on("pageerror", (e) => console.log("VSP erro na página", e.message));
 // os vídeos só ficam 3 horas na Ronda: para os ver agora, a resposta do site chega com as horas adiantadas
 const avanco = t - 5 * 60e3 - Math.max(...vs.map((v) => v.created_time));
-await pg.route("**/api/videos/latest*", async (r) => { const x = await r.fetch(), j = await x.json(); await r.fulfill({ response: x, json: j.map((v) => ({ ...v, created_time: v.created_time + avanco })) }); });
-await pg.goto("https://verifiedactionreports.vercel.app/", { waitUntil: "domcontentloaded" }); await pg.waitForSelector(".vcard", { timeout: 45000 }).catch(() => console.log("VSP sem cartões")); await pg.waitForTimeout(3000);
+await pg.route("**/api/videos/latest*", async (r) => { const t1 = Date.now(), x = await r.fetch({ timeout: 90000 }); console.log("VSP resposta em", Date.now() - t1, "ms"); const j = await x.json(); await r.fulfill({ response: x, json: j.map((v) => ({ ...v, created_time: v.created_time + avanco })) }); });
+await pg.goto("https://verifiedactionreports.vercel.app/", { waitUntil: "domcontentloaded" }); await pg.waitForSelector(".vcard", { timeout: 95000 }).catch(() => console.log("VSP sem cartões")); await pg.waitForTimeout(3000);
 for (const x of await pg.evaluate(() => [...document.querySelectorAll(".jvstrip .lcard")].map((x) => x.innerText.replace(/\n+/g, " · ")))) console.log("VSP ECRÃ", x);
 for (const c of await pg.locator(".jvstrip .lcard").all()) { if (/Tondela/.test(await c.innerText())) { await c.click().catch(() => {}); await pg.waitForTimeout(1500); break; } }
 const alvo = pg.locator(".vcard", { hasText: "Alexandre Guedes" }).filter({ has: pg.locator(".vplay") }).first(); await alvo.locator(".vplay").click({ timeout: 8000 }).catch((e) => console.log("VSP sem cartão do Feirense", e.message.slice(0, 120)));
