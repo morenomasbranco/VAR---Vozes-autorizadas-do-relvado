@@ -33,6 +33,14 @@ test("a página da Sport TV diz a competição de cada vídeo", () => {
   assert.deepEqual(lerPagina(cartao("aaaaaaaa", "I Liga (#16) | Estoril 1-1 Alverca: Flash Interview M. Turk") + cartao("bbbbbbbb", "II Liga (16ªJ): Resumo Lourosa FC 3-3 U. Leiria") + cartao("cccccccc", "Golo! Casa Pia AC [2] - 2 FC Famalicão 90+5'")).map((v) => v.competicao), ["Liga Portugal", "Liga 2", null]);
 });
 
+test("a hora de cada vídeo da Sport TV é a do próprio cartão, não a do seguinte", () => {
+  // o cartão como a página o traz, com o título comprido que empurrava a hora do seguinte para fora do alcance
+  const cartao = (id, t, ha) => `<a href="/videos/1/mais-recentes/video/1_${id}/x" class="flex flex-col gap-1 video-item" data-v-5547f775><img src="https://cdnapisec.kaltura.com/x" alt="">${"<div class=\"p\" data-v-5547f775></div>".repeat(30)}<div class="new-label mr-2">Novo</div><div class="video-item-duration">2:54</div>
+    <div class="video-headline">${t}</div><div class="video-description"><div>${ha}</div></div><div class="video-hashtags"><div class="video-hashtags-label"><!--[--><!--]--></div></div></a>`;
+  const l = lerPagina(cartao("aaaaaaaa", "Flash Interview Luís Tralhão (U. Leiria)", "há 20 minutos") + cartao("bbbbbbbb", "Resumo Alargado: CD Feirense 2-3 CD Tondela", "há 6 horas"));
+  assert.deepEqual(l.map((v) => [v.title, Math.round((Date.now() - v.created_time) / MIN)]), [["Flash Interview Luís Tralhão (U. Leiria)", 20], ["Resumo Alargado: CD Feirense 2-3 CD Tondela", 360]]);
+});
+
 test("depois de um arranque, um ficheiro que demora não atrasa os outros vídeos", async () => {
   const chegaram = [], ini = Date.now();
   await entregar(Array.from({ length: 28 }, (_, i) => ({ post_id: i })), (v) => chegaram.push(v), { prazo: 20, procurar: async (v) => {

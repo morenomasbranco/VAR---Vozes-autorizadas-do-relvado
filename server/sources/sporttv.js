@@ -58,7 +58,9 @@ export function lerPagina(html, base = "https://www.sporttv.pt/") {
     if (!titulo || titulo.length < 4) { if (!prev) out.set(entry, null); continue; }
     let url;
     try { url = new URL(decode(href), base).href.replace(/[?#].*$/, ""); } catch { continue; }
-    const quando = relativo(texto(perto.slice(m[0].length)).slice(0, 200));
+    // a hora («há 3 horas») é a última coisa do próprio cartão; só sem ela se procura no texto que vem a seguir, que já
+    // pode ser o do cartão seguinte
+    const quando = relativo(texto(dentro).slice(-30)) ?? relativo(texto(perto.slice(m[0].length)).slice(0, 200));
     out.set(entry, {
       fonte: "sporttv",
       post_id: `sporttv:${entry}`,
