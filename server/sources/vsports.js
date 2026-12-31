@@ -41,45 +41,41 @@ export function lerTitulo(t) {
   return { categoria: null, info: null };
 }
 
-// ligações para os vídeos (…/vsports/vod/…) e para os resumos (…/vsports/jogo/…/story)
+// a competição, pelo endereço do jogo (…/vsports/jogo/i-liga/estoril-alverca/30495), com o nome que o site lhe dá
+const COMPETICAO = { "i-liga": "Liga Portugal", "ii-liga": "Liga 2", "taca-portugal": "Taça de Portugal", "taca-liga": "Taça da Liga", supertaca: "Supertaça" };
+const RECENTE = 24 * 3600e3; // só interessa o último dia: ao arrancar, não se descarregam as imagens da jornada inteira
+
+// Cada vídeo é um cartão «<a class="video-btn" data-title="…" data-share="…/vod/…-136082" data-embed="<iframe … src='…'>"
+// data-match="…">», com a imagem lá dentro e a hora a seguir. A página repete os cartões (computador e telemóvel).
 export function lerPagina(html) {
-  const src = String(html || "");
   const out = new Map();
-  const re = /<a\b[^>]*href="([^"]*vsports\.pt\/vsports\/(?:vod\/[^"]+|jogo\/[^"]+\/story)[^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
-  let m;
-  let fimAnterior = 0; // a miniatura de um vídeo está entre a ligação anterior e a dele
-  while ((m = re.exec(src))) {
-    const inicioBloco = fimAnterior;
-    fimAnterior = m.index + m[0].length;
-    const href = decode(m[1]).replace(/\?.*$/, "");
-    const titulo = texto(m[2]);
-    if (!/^GOLO!|Resumo\s/i.test(titulo)) continue;
-    const id = href.match(/-(\d+)\/story$/)?.[1] || href.match(/\/(\d+)\/story$/)?.[1];
-    if (!id) continue;
-    const chave = `${/\/vod\//.test(href) ? "vod" : "jogo"}:${id}`;
-    const depois = src.slice(m.index, m.index + m[0].length + 800);
-    const antes = src.slice(Math.max(inicioBloco, m.index - 800), m.index);
-    const quando = deLisboa(depois.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)?.[0] || "");
-    const img = (m[2].match(/<img\b[^>]*(?:data-src|src)="([^"]+\.(?:jpe?g|png|webp)[^"]*)"/i)
-      || [...antes.matchAll(/(?:data-src|src|background-image:\s*url\(['"]?)=?"?([^"')\s]+\.(?:jpe?g|png|webp))/gi)].pop())?.[1] || null;
-    const prev = out.get(chave);
-    if (prev && (prev.thumbnail || !img)) continue;
+  for (const c of String(html || "").split(/<a\b(?=[^>]*\bclass="[^"]*\bvideo-btn\b)/i).slice(1)) {
+    const attr = (n) => decode(c.match(new RegExp(`\\b${n}="([^"]*)"`, "i"))?.[1]);
+    const titulo = texto(attr("data-title"));
+    const href = attr("data-share").replace(/[?#].*$/, "");
+    const id = href.match(/^https:\/\/vsports\.pt\/vsports\/vod\/[\w-]*?-?(\d+)$/)?.[1];
+    const quando = deLisboa(c.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/)?.[0] || "");
+    if (!id || !quando || out.has(id) || !/^GOLO!|\bResumo\s/i.test(titulo)) continue;
     const { categoria, info, competicao } = lerTitulo(titulo);
-    out.set(chave, {
+    const img = c.match(/<img\b[^>]*?\b(?:data-src|src)="(https:\/\/[^"]+\.(?:jpe?g|png|webp))"/i)?.[1];
+    // o leitor que a própria VSPORTS dá para pôr noutros sites
+    const leitor = c.match(/<iframe\b[^>]*?\bsrc='(https:\/\/vsports\.pt\/vsports\/embd\/[\w-]+)/i)?.[1];
+    out.set(id, {
       fonte: "vsports",
-      post_id: `vsports:${chave}`,
+      post_id: `vsports:vod:${id}`,
       crosspost_of: null,
       canal: "vsports",
       regiao: "pt",
       title: titulo,
       reddit_url: href, // ligação para a publicação original
       video_url: href,
-      hls: null, mp4: null, height: null,
-      thumbnail: img && !/logo|badge|Campo\.webp|\/team\//i.test(img) ? decode(img).replace(/^\/\//, "https://") : null,
+      hls: null, mp4: null, height: null, iframe: leitor ? `${leitor}?autostart=true` : null,
+      thumbnail: img ? decode(img) : null,
       author: "VSPORTS",
       flair: "",
-      created_time: quando || Date.now(),
-      categoria, info, competicao,
+      created_time: quando,
+      categoria, info,
+      competicao: COMPETICAO[attr("data-match").match(/\/jogo\/([\w-]+)\//)?.[1]] || competicao || null,
     });
   }
   return [...out.values()];
@@ -97,7 +93,8 @@ export function startVsports(add, log, estado = {}) {
         if (!res.ok) throw new Error(`o VSPORTS respondeu ${res.status}`);
         const lidos = soltar(lerPagina(await lerTexto(res)));
         if (!lidos.length) throw new Error("não encontrei vídeos na página (o VSPORTS pode ter mudado o formato)");
-        lidos.sort((a, b) => a.created_time - b.created_time).forEach((v) => add(v));
+        // um de cada vez, do mais antigo para o mais recente
+        for (const v of lidos.sort((a, b) => a.created_time - b.created_time)) if (Date.now() - v.created_time < RECENTE) await add(v);
         Object.assign(estado, { ok: true, erro: null, ultimo: Date.now(), comVideo: lidos.length });
         espera = ritmo;
       } catch (e) {

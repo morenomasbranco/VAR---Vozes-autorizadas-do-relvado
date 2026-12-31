@@ -678,6 +678,8 @@ function imagemEscura(img) {
 
 // o 1.º segundo do vídeo, para quando falta a miniatura (não nos vídeos servidos pelo servidor, que são grandes)
 const quadroDe = (v) => (v.embed?.servidor ? null : mp4De(v));
+// toca sozinho na miniatura; não os ficheiros do nosso servidor nem o leitor da VSPORTS («parado»), que só abrem com um toque
+const emMiniatura = (v) => v.embed && !v.embed.servidor && !v.embed.parado;
 function VideoImg({ v, onEscuro }) {
   // sem miniatura mas com o ficheiro do vídeo: mostra logo o 1.º segundo, sem esperar pelo servidor
   const inicio = !v.thumbnail && quadroDe(v) ? 1 : 0;
@@ -721,7 +723,7 @@ function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, min
   return (
     <li className={`vcard cat-${v.category} ${mini ? "mini" : ""}`}>
       <div className="vthumb">
-        {!playing && auto && v.embed && !v.embed.servidor && (
+        {!playing && auto && emMiniatura(v) && (
           <button className="vplay vautobtn" onClick={() => onPlay(v.video_id)} aria-label={tx.watch}>
             <VideoImg v={v} onEscuro={onEscuro} />
             <AutoVideo embed={v.embed} title={v.title} />
@@ -729,7 +731,7 @@ function VideoCard({ v, lang, now, ui, theme, playing, onPlay, auto = false, min
             <span className="vsom" aria-hidden="true">🔇</span>
           </button>
         )}
-        {!playing && auto && v.embed && !v.embed.servidor ? null : playing && v.embed && falhou ? (
+        {!playing && auto && emMiniatura(v) ? null : playing && v.embed && falhou ? (
           // o browser não consegue tocar o vídeo aqui: abre-se o ficheiro (ou a fonte) noutro separador
           <div className="vfalha">
             <p>{f("Este browser não consegue tocar este vídeo aqui.")}</p>
