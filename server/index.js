@@ -462,6 +462,9 @@ app.get("/api/videos/thumb/:id", async (req, res) => {
   try {
     const img = req.query.svg ? { v: videos.latest({ limit: 300 }).find((x) => x.video_id === req.params.id) } : await videos.miniatura(String(req.params.id));
     if (img?.buf) return res.set({ "Content-Type": img.tipo, "Cache-Control": "public, max-age=3600" }).send(img.buf);
+    // o servidor não a conseguiu descarregar a tempo: o browser vai buscá-la à origem (e, se lá não abrir, pede o cartão desenhado)
+    const direta = !req.query.svg && [img?.v?.thumbnail, ...(img?.v?.sources || []).map((x) => x.thumbnail)].find((u) => /^https:\/\//.test(u || ""));
+    if (direta) return res.set({ "Cache-Control": "public, max-age=300", "Referrer-Policy": "no-referrer" }).redirect(302, direta);
     res.set({ "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300" }).send(cartaoSvg(img?.v));
   } catch {
     res.set({ "Content-Type": "image/svg+xml; charset=utf-8" }).send(cartaoSvg(null));
