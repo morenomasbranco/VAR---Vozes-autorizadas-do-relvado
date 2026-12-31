@@ -1633,7 +1633,7 @@ export default function App() {
   const [videos, setVideos] = useState([]); // feed de vídeos (golos, resumos, defesas…), já sem repetidos
   const [vFiltro, setVFiltro] = useState("all");
   const [vN, setVN] = useState(20);
-  const [aTocar, setATocar] = useState(null); // vídeo que está a tocar dentro do cartão
+  const [aTocar, setATocar] = useState(null); // vídeo que está a tocar dentro do cartão, com o sítio («j:» no jogo, «d:» nos Destaques)
   const autoVid = true; // os vídeos tocam sempre sozinhos em miniatura (sem botão para desligar)
   const [jogoSel, setJogoSel] = useState(null); // jogo escolhido na faixa de jogos (null = todos os vídeos)
   const [nGrelha, setNGrelha] = useState(12); // vídeos mostrados na grelha antes de «Ver mais»
@@ -2376,7 +2376,7 @@ export default function App() {
   }, [videos]);
   // um vídeo dos Destaques aberto a tocar também segura a faixa, para não sair do ecrã a meio
   const vToca = useRef(false);
-  vToca.current = !!aTocar && destaquesVid.some((v) => v.video_id === aTocar);
+  vToca.current = !!aTocar && destaquesVid.some((v) => `d:${v.video_id}` === aTocar);
   useEffect(() => {
     if (section !== "destaque") return undefined;
     const VEL = 0.045; // píxeis por milissegundo (cerca de 45 px por segundo)
@@ -2788,7 +2788,7 @@ export default function App() {
                           <>
                             <ul className="vlist jvgrid" aria-live="polite">
                               {grelha.slice(0, nGrelha).map((v) => (
-                                <VideoCard key={v.video_id} v={v} lang={lang} now={now} ui={ui} theme={theme} playing={aTocar === v.video_id} onPlay={setATocar} auto={autoVid} mini />
+                                <VideoCard key={v.video_id} v={v} lang={lang} now={now} ui={ui} theme={theme} playing={aTocar === `j:${v.video_id}`} onPlay={(id) => setATocar(id && `j:${id}`)} auto={autoVid} mini />
                               ))}
                             </ul>
                             {grelha.length > nGrelha && (
@@ -2816,7 +2816,7 @@ export default function App() {
                       onTouchStart={() => { vPausa.current = true; }}
                       onTouchEnd={() => { vPausa.current = false; vEspera.current = performance.now() + 2500; }}>
                       {destaquesVid.map((v) => (
-                        <VideoCard key={v.video_id} v={v} lang={lang} now={now} ui={ui} theme={theme} playing={aTocar === v.video_id} onPlay={setATocar} auto={autoVid} mini onEscuro={marcaEscuro} />
+                        <VideoCard key={v.video_id} v={v} lang={lang} now={now} ui={ui} theme={theme} playing={aTocar === `d:${v.video_id}`} onPlay={(id) => setATocar(id && `d:${id}`)} auto={autoVid} mini onEscuro={marcaEscuro} />
                       ))}
                     </ul>
                   </section>
