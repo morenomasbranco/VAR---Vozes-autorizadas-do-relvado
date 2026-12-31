@@ -55,6 +55,9 @@ test("o mesmo golo ou resumo na VSPORTS e na Sport TV é um só vídeo, e toca o
   await videos.add(daSportTv(2, "II Liga (16ªJ): Resumo Lourosa FC 3-3 U. Leiria", agora - 3.1 * H));
   assert.deepEqual([a.sources.length, b.sources.length], [2, 2]);
   assert.deepEqual([a.player, a.embed.tipo, b.embed.tipo], ["S. Baseya", "hls", "hls"]);
+  // ao contrário (primeiro a Sport TV, que nos golos não diz a competição), a VSPORTS completa o que falta
+  const outros = createVideos(); await outros.add(daSportTv(5, "Golo! Estoril Praia 1 - [1] FC Alverca 60'", agora - 4.1 * H)); await outros.add(g);
+  assert.deepEqual(outros.latest().map((v) => [v.player, v.competition, v.scorer_side, v.sources.length]), [["S. Baseya", "Liga Portugal", "away", 2]]);
   // o resumo alargado é outro vídeo, e outro golo do mesmo jogo também
   await videos.add(daSportTv(3, "Resumo Alargado: Lusitânia de Lourosa FC 3-3 U. Leiria", agora - 3 * H));
   await videos.add(daSportTv(4, "Golo! Estoril Praia [1] - 0 FC Alverca 3'", agora - 5.1 * H));

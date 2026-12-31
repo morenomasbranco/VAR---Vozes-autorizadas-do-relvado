@@ -535,6 +535,7 @@ export function createVideos({ broadcast = () => {}, log = () => {}, jogos = () 
       igual.sources.push(fonte);
       if (raw.regiao === "pt") igual.portugues = true;
       for (const k of ["home_team", "away_team", "score", "player", "minute"]) if (!igual[k] && info[k]) igual[k] = info[k];
+      igual.competition ||= raw.competicao || null;
       // a categoria mais específica ganha: um «highlight» ou «other» visto noutra fonte como golo, VAR… passa a isso
       const PESO = { red: 5, var: 5, save: 4, goal: 3, skill: 2, highlight: 1, other: 0 };
       if ((PESO[cat] || 0) > (PESO[igual.category] || 0)) igual.category = cat;
